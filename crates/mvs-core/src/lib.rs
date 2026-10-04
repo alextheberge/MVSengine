@@ -14,6 +14,7 @@
 pub mod hashing;
 pub mod manifest;
 pub mod project_detect;
+pub mod projection;
 pub mod range;
 pub mod reader;
 pub mod schemes;

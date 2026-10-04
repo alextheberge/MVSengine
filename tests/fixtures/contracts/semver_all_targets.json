@@ -1,0 +1,58 @@
+{
+  "command": "semver",
+  "manifest": "<MANIFEST_PATH>",
+  "identity": "2.3.1.4-cli",
+  "semver": "2.3.4-rc.1+prot.1.cli",
+  "renderings": [
+    {
+      "target": "semver",
+      "version": "2.3.4-rc.1+prot.1.cli",
+      "notes": []
+    },
+    {
+      "target": "git-tag",
+      "version": "v2.3.4-rc.1+prot.1.cli",
+      "notes": []
+    },
+    {
+      "target": "npm",
+      "version": "2.3.4-rc.1+prot.1.cli",
+      "notes": []
+    },
+    {
+      "target": "cargo",
+      "version": "2.3.4-rc.1+prot.1.cli",
+      "notes": []
+    },
+    {
+      "target": "pep440",
+      "version": "2.3.4rc1+prot.1.cli",
+      "notes": [
+        "prerelease `rc.1` rewritten as `rc1` for PEP 440",
+        "build metadata `prot.1.cli` carried as the PEP 440 local label `+prot.1.cli`; PyPI rejects uploads with a local label"
+      ]
+    },
+    {
+      "target": "go",
+      "version": "v2.3.4-rc.1",
+      "notes": [
+        "build metadata `prot.1.cli` is not representable in a Go module version and was dropped",
+        "major version 2 requires the module path to end in `/v2`"
+      ]
+    },
+    {
+      "target": "maven",
+      "version": "2.3.4-rc.1",
+      "notes": [
+        "build metadata `prot.1.cli` is not representable in a Maven version and was dropped"
+      ]
+    },
+    {
+      "target": "docker",
+      "version": "2.3.4-rc.1_prot.1.cli",
+      "notes": [
+        "`+` is not allowed in a Docker tag; replaced with `_`"
+      ]
+    }
+  ]
+}

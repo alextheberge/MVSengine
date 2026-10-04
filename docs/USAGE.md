@@ -356,6 +356,24 @@ Native syntax per `--for` value:
 
 Fails with exit `85` if no recorded version has PROT in range, if the manifest has no history to search, or if an unknown `--for` ecosystem is given.
 
+## 10) Print the SemVer projection
+
+`semver` renders the manifest's identity as the version string a given consumer expects. The core is always `ARCH.FEAT.FIX` (see [SPEC.md](SPEC.md) §4); the command adds the prerelease/build-metadata and per-ecosystem syntax that registries, git tags, and image tags each need:
+
+```bash
+mvs-manager semver                                   # -> 2.6.1   (bare, safe for $(...))
+mvs-manager semver --for git-tag --prerelease rc.1   # -> v2.6.1-rc.1
+mvs-manager semver --for pep440 --prerelease rc.1    # -> 2.6.1rc1
+mvs-manager semver --with-prot --build sha.abc1234   # -> 2.6.1+prot.6.sha.abc1234
+mvs-manager semver --for all --with-prot --format json
+```
+
+Targets: `semver` (default), `git-tag`, `npm`, `cargo`, `pep440`, `go`, `maven`, `docker`, or `all`. With one target and text output only the version is printed on stdout (notes go to stderr); with several, or with `--format json`, each rendering carries a `notes` list.
+
+- **PROT is dropped by default.** `--with-prot` records it as `prot.N` build metadata, which SemVer precedence ignores, so it travels with the artifact without changing resolution. `--with-context` does the same for the context label.
+- **Nothing is dropped silently.** Targets that can't carry something say so in `notes`: Go and Maven discard build metadata, Docker rewrites `+` to `_`, PEP 440 rewrites `rc.1` to `rc1` and carries build metadata as a local label (which PyPI rejects on upload), and Go flags the `/vN` module-path suffix when `ARCH >= 2`.
+- **Invalid input is an error**, not a best guess: a prerelease like `nightly` has no PEP 440 form, and identifiers must match SemVer's `[0-9A-Za-z-]` rules.
+
 ## Makefile shortcuts
 
 ```bash
@@ -519,6 +537,7 @@ See [docs/INSTALL_AND_CI.md](INSTALL_AND_CI.md) for GitHub Actions examples, pin
 - `83`: a `migrate` subcommand failed (detect/plan/backfill/apply/rollback)
 - `84`: `suggest-decorators` failed to crawl the source tree or write a decorator
 - `85`: `range` was given an invalid range/ecosystem, or no recorded version has PROT in range
+- `86`: `semver` was given an unknown `--for` target or an identifier that isn't valid SemVer (or that the target can't express, e.g. a non-PEP-440 prerelease)
 
 ## Troubleshooting
 

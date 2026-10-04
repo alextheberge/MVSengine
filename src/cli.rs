@@ -25,6 +25,7 @@ pub const EXIT_SCHEME_ERROR: i32 = 82;
 pub const EXIT_MIGRATE_ERROR: i32 = 83;
 pub const EXIT_SUGGEST_ERROR: i32 = 84;
 pub const EXIT_RANGE_ERROR: i32 = 85;
+pub const EXIT_SEMVER_ERROR: i32 = 86;
 
 #[derive(Debug, Parser)]
 #[command(name = "mvs-manager", version, about = "MVS Engine manager CLI")]
@@ -49,6 +50,7 @@ enum Command {
     Migrate(MigrateArgs),
     SuggestDecorators(SuggestDecoratorsArgs),
     Range(RangeArgs),
+    Semver(SemverArgs),
     Schema(SchemaArgs),
     SelfUpdate(SelfUpdateArgs),
     Doctor(DoctorArgs),
@@ -671,6 +673,38 @@ pub struct RangeArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct SemverArgs {
+    #[arg(long, default_value = "mvs.json")]
+    pub manifest: PathBuf,
+
+    /// Target(s) to render for: semver, git-tag, npm, cargo, pep440, go,
+    /// maven, docker, or `all`. With a single target and text output, only
+    /// the bare version is printed, so it can be used in `$(...)`.
+    #[arg(long = "for", value_delimiter = ',', default_value = "semver")]
+    pub for_targets: Vec<String>,
+
+    /// SemVer prerelease, e.g. `rc.1`.
+    #[arg(long)]
+    pub prerelease: Option<String>,
+
+    /// Append `prot.N` as build metadata so PROT survives in the string
+    /// (SemVer precedence ignores build metadata).
+    #[arg(long, default_value_t = false)]
+    pub with_prot: bool,
+
+    /// Append the identity's deployment context label as build metadata.
+    #[arg(long, default_value_t = false)]
+    pub with_context: bool,
+
+    /// Extra build-metadata identifier, e.g. `sha.abc1234`. Repeatable.
+    #[arg(long = "build", value_name = "ID")]
+    pub build: Vec<String>,
+
+    #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
+    pub format: OutputFormat,
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct CheckManifestArgs {
     /// Path to the manifest file to validate.
     #[arg(long, default_value = "mvs.json")]
@@ -758,6 +792,7 @@ pub fn run() -> i32 {
             run_with_update_notification(commands::suggest_decorators::run(args))
         }
         Command::Range(args) => run_with_update_notification(commands::range::run(args)),
+        Command::Semver(args) => run_with_update_notification(commands::semver::run(args)),
         Command::Schema(args) => commands::schema::run(args),
         Command::SelfUpdate(args) => commands::self_update::run(args),
         Command::Doctor(args) => commands::doctor::run(args),

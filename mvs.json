@@ -1,21 +1,21 @@
 {
   "$schema": "https://mvs.dev/schema/v2",
   "identity": {
-    "mvs": "2.5.5.1-cli",
+    "mvs": "2.6.6.1-cli",
     "arch": 2,
-    "feat": 5,
-    "prot": 5,
+    "feat": 6,
+    "prot": 6,
     "fix": 1,
     "cont": "cli"
   },
   "compatibility": {
     "host_range": {
       "min_prot": 0,
-      "max_prot": 5
+      "max_prot": 6
     },
     "extension_range": {
       "min_prot": 0,
-      "max_prot": 5
+      "max_prot": 6
     },
     "legacy_shims": []
   },
@@ -43,6 +43,9 @@
     }
   },
   "scan_policy": {
+    "exclude_paths": [
+      "crates"
+    ],
     "public_api_roots": [
       "src/cli.rs"
     ],
@@ -51,9 +54,6 @@
       "rust:enum *Arg",
       "rust:enum OutputFormat",
       "rust:struct *Args"
-    ],
-    "exclude_paths": [
-      "crates"
     ]
   },
   "release": {
@@ -65,8 +65,8 @@
     ]
   },
   "evidence": {
-    "feature_hash": "2d83a07702761375e26b09a617e607ab7d9cb7de7eea051169c2fbf61144bf22",
-    "protocol_hash": "6acf22cb79f358822ae144030f194360da6f54a0c8a326cac46e642e366a3ccb",
+    "feature_hash": "09336bb12d9fa4b2eac92793fd7d61974e985a2d47d6c6c1fd695dd5f5df3541",
+    "protocol_hash": "7dc7799a7b626038788c0f7c3e885ca6678f8b434d20411256e3020e6412e58e",
     "public_api_hash": "ac2aaccb5a3b945133b970e6cb9f49cdfde2e37207374900eb940b7e1b2f9f4b",
     "feature_inventory": [
       "constraint_suggestion",
@@ -84,6 +84,7 @@
       "manifest_schema_output",
       "manifest_self_validation",
       "manifest_watch",
+      "semver_projection",
       "version_file_sync",
       "versioning_migration"
     ],
@@ -100,6 +101,7 @@
       "cli_report_command",
       "cli_schema_command",
       "cli_self_update_command",
+      "cli_semver_command",
       "cli_suggest_decorators_command",
       "cli_sync_command",
       "cli_validate_all_command",
@@ -382,6 +384,19 @@
         "Protocol incremented due to @mvs-protocol surface drift (example source: src/commands/check_manifest.rs)."
       ],
       "changed_at_unix": 1789588101
+    },
+    {
+      "mvs": "2.6.6.1-cli",
+      "arch": 2,
+      "feat": 6,
+      "prot": 6,
+      "fix": 1,
+      "cont": "cli",
+      "reasons": [
+        "Feature incremented due to @mvs-feature set drift (example source: src/commands/constraint.rs).",
+        "Protocol incremented due to @mvs-protocol surface drift (example source: src/commands/check_manifest.rs)."
+      ],
+      "changed_at_unix": 1791140768
     }
   ]
 }

@@ -4113,3 +4113,89 @@ fn migrate_backfill_json_matches_golden_contract_fixture() {
     normalize_contract_output(&mut payload);
     assert_eq!(payload, load_contract_json("migrate_backfill.json"));
 }
+
+#[test]
+fn semver_prints_bare_projection_for_scripting() {
+    let temp = TempWorkspace::new();
+    let manifest_path = temp.path().join("mvs.json");
+    manifest_with_history(&manifest_path);
+
+    let output = binary_cmd()
+        .args(["semver", "--manifest", manifest_path.to_str().unwrap()])
+        .output()
+        .expect("semver should run");
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "2.3.4\n");
+}
+
+#[test]
+fn semver_single_target_with_prot_and_prerelease() {
+    let temp = TempWorkspace::new();
+    let manifest_path = temp.path().join("mvs.json");
+    manifest_with_history(&manifest_path);
+
+    let output = binary_cmd()
+        .args([
+            "semver",
+            "--manifest",
+            manifest_path.to_str().unwrap(),
+            "--for",
+            "git-tag",
+            "--prerelease",
+            "rc.1",
+            "--with-prot",
+            "--build",
+            "sha.abc1234",
+        ])
+        .output()
+        .expect("semver should run");
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "v2.3.4-rc.1+prot.1.sha.abc1234\n"
+    );
+}
+
+#[test]
+fn semver_rejects_unknown_target_and_invalid_prerelease() {
+    let temp = TempWorkspace::new();
+    let manifest_path = temp.path().join("mvs.json");
+    manifest_with_history(&manifest_path);
+
+    for extra in [["--for", "nuget"], ["--prerelease", "rc_1"]] {
+        let output = binary_cmd()
+            .args(["semver", "--manifest", manifest_path.to_str().unwrap()])
+            .args(extra)
+            .output()
+            .expect("semver should run");
+        assert_eq!(output.status.code(), Some(86), "{extra:?}");
+    }
+}
+
+#[test]
+fn semver_json_matches_golden_contract_fixture() {
+    let temp = TempWorkspace::new();
+    let manifest_path = temp.path().join("mvs.json");
+    manifest_with_history(&manifest_path);
+
+    let output = binary_cmd()
+        .args([
+            "semver",
+            "--manifest",
+            manifest_path.to_str().unwrap(),
+            "--for",
+            "all",
+            "--prerelease",
+            "rc.1",
+            "--with-prot",
+            "--with-context",
+            "--format",
+            "json",
+        ])
+        .output()
+        .expect("semver should run");
+    assert!(output.status.success());
+    let mut payload: Value = serde_json::from_slice(&output.stdout).unwrap();
+    normalize_contract_output(&mut payload);
+    assert_eq!(payload, load_contract_json("semver_all_targets.json"));
+}

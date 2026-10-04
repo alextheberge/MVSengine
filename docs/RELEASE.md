@@ -82,6 +82,8 @@ This enforces:
 
 For prereleases, `Cargo.toml` may carry a suffix such as `1.0.0-rc1`, but its numeric base must still match the SemVer projection `arch.feat.fix` from `mvs.json`.
 
+To print the tag or any other ecosystem's form of the projection (including prereleases), use `mvs-manager semver --for git-tag` etc.; see [USAGE.md](USAGE.md) section 10. `scripts/release/semver_from_mvs.sh` remains for use before the binary is built.
+
 Identity format is four-axis: `ARCH.FEAT.PROT.FIX-CONT`. See [CONTRACT_2X.md](CONTRACT_2X.md).
 
 Build matrix currently publishes:

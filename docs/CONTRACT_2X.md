@@ -37,6 +37,8 @@ Package managers and git tags use **`ARCH.FEAT.FIX`** (three SemVer components).
 
 Example: `1.10.4.4-cli` → Cargo/npm/tag `1.10.4`.
 
+`mvs-manager semver` prints this projection (optionally with a prerelease, `prot.N` build metadata, or per-ecosystem syntax such as PEP 440 or Docker tags); its JSON shape is gated by `tests/fixtures/contracts/semver_all_targets.json`.
+
 ### Migration from v1
 
 On load, `mvs-manager` migrates `https://mvs.dev/schema/v1` manifests:
@@ -70,7 +72,7 @@ On load, `mvs-manager` migrates `https://mvs.dev/schema/v1` manifests:
 ### `release` (optional, additive)
 
 - `release.version_files[]`: `{ path, kind, projection? }`, declaring which on-disk files `mvs-manager sync` keeps in lock-step with the SemVer projection (or the full MVS identity string, with `projection: "full"`). Omitted entirely when empty, so it never appears in manifests that predate it.
-- `sync`, `convert-version`, `suggest-decorators`, `range`, `lint --advisory`, and `migrate detect`/`plan`/`backfill` all now have a golden contract fixture under `tests/fixtures/contracts/` (`sync_in_sync.json`, `convert_version_semver.json`, `suggest_decorators_preview.json`, `range_bounded.json`, `lint_advisory_drift.json`, `migrate_detect.json`, `migrate_plan.json`, `migrate_backfill.json`) and are subject to the same review gate as every other command's JSON shape.
+- `sync`, `convert-version`, `suggest-decorators`, `range`, `semver`, `lint --advisory`, and `migrate detect`/`plan`/`backfill` all now have a golden contract fixture under `tests/fixtures/contracts/` (`sync_in_sync.json`, `convert_version_semver.json`, `suggest_decorators_preview.json`, `range_bounded.json`, `semver_all_targets.json`, `lint_advisory_drift.json`, `migrate_detect.json`, `migrate_plan.json`, `migrate_backfill.json`) and are subject to the same review gate as every other command's JSON shape.
 - `lint --advisory` is additive: a new optional flag with its own `status` values (`advisory_clean`/`advisory_drift`, never `passed`/`failed`) and an optional `shadow` object, present only when the flag is passed. It always exits `0`. The existing `lint` JSON contract (no `--advisory`) is unchanged, including for the failure/success paths its own golden fixtures cover.
 - `migrate apply`/`rollback` are **not** fixture-pinned: their output necessarily embeds host-specific absolute paths and a wall-clock `created_at_unix` snapshot timestamp, so exact-match freezing isn't meaningful the way it is for the read-only subcommands. They're covered functionally (not shape-frozen) by `tests/integration_cli.rs`'s `migrate_apply_then_rollback_round_trips_cleanly`.
 - `migrate` (`detect`/`plan`/`backfill`/`apply`/`rollback`) is the command family for adopting MVS in a project that currently uses another versioning scheme. `migrate apply` writes `mvs.json` and syncs `release.version_files` the same way `sync` does; `migrate rollback` reverses it from a snapshot at `.mvs/migration-snapshot.json`.

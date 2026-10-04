@@ -5,7 +5,9 @@
 // (tree-sitter-heavy). Re-exported here under their historical paths so the
 // rest of this crate's `crate::mvs::manifest::...`-style paths are
 // unaffected by the split.
-pub use mvs_core::{hashing, manifest, project_detect, range, reader, schemes, version_sources};
+pub use mvs_core::{
+    hashing, manifest, project_detect, projection, range, reader, schemes, version_sources,
+};
 pub use mvs_crawler as crawler;
 
 pub mod migrate;

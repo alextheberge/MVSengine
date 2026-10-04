@@ -138,6 +138,8 @@ Supported `kind` values: `cargo_toml`, `npm_package_json`, `pyproject_pep621`, `
 
 ## Migrating From Another Versioning Scheme
 
+`mvs-manager semver` prints the SemVer projection for scripts and CI (`2.6.1`), with `--for git-tag|npm|cargo|pep440|go|maven|docker|all` for ecosystem-specific syntax, `--prerelease`, and `--with-prot` to carry PROT as build metadata (`2.6.1+prot.6`) so it isn't lost in places that only see a version string. See [docs/USAGE.md](docs/USAGE.md) section 10.
+
 `convert-version` parses a legacy version string (SemVer, ZeroVer, PEP 440, Maven/Gradle, .NET four-part, Go module tags, CalVer, a bare build number, Debian/RPM `epoch:version-revision`, or a custom regex) and maps it onto MVS axes, so you can see what a migrated identity would look like before touching `mvs.json`:
 
 ```bash
@@ -206,6 +208,9 @@ A downstream package that depends on yours doesn't need to adopt MVS to benefit 
 
 ```bash
 mvs-manager range --manifest mvs.json --host --for npm,cargo,pip,maven
+mvs-manager semver
+mvs-manager semver --for git-tag --prerelease rc.1 --with-prot
+mvs-manager semver --for all --format json
 mvs-manager range --manifest mvs.json --min-prot 3 --max-prot 5 --for npm
 ```
 
@@ -623,6 +628,7 @@ Example `report --format json` shape:
 - `83`: a `migrate` subcommand failed (detect/plan/backfill/apply/rollback)
 - `84`: `suggest-decorators` failed to crawl the source tree or write a decorator
 - `85`: `range` was given an invalid range/ecosystem, or no recorded version has PROT in range
+- `86`: `semver` was given an unknown `--for` target or an identifier that isn't valid SemVer (or that the target can't express, e.g. a non-PEP-440 prerelease)
 
 This means CI can treat `20` as “manifest must be regenerated” and `30` as “host/extension contract is incompatible” without scraping human text.
 
