@@ -3195,8 +3195,9 @@ fn lint_accepts_legacy_rust_signature_format_and_generate_rewrites_it() {
         &fs::read_to_string(&manifest_path).expect("failed to read rewritten manifest"),
     )
     .expect("rewritten manifest should be valid JSON");
-    assert_eq!(rewritten["identity"]["mvs"], "0.1.1.1-cli");
-    assert_eq!(rewritten["identity"]["fix"], 1);
+    assert_eq!(rewritten["identity"]["mvs"], "0.1.1.0-cli");
+    assert_eq!(rewritten["identity"]["fix"], 0);
+    assert_eq!(rewritten["$schema"], "https://mvs.dev/schema/v3");
     assert_eq!(
         rewritten["evidence"]["public_api_inventory"][0]["signature"],
         "rust:fn handshake(version: u32) -> bool"

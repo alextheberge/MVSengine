@@ -1,11 +1,11 @@
 {
-  "$schema": "https://mvs.dev/schema/v2",
+  "$schema": "https://mvs.dev/schema/v3",
   "identity": {
-    "mvs": "0.1.1.1-cli",
+    "mvs": "0.1.1.0-cli",
     "arch": 0,
     "feat": 1,
     "prot": 1,
-    "fix": 1,
+    "fix": 0,
     "cont": "cli"
   },
   "compatibility": {
@@ -76,11 +76,11 @@
   },
   "history": [
     {
-      "mvs": "0.1.1.1-cli",
+      "mvs": "0.1.1.0-cli",
       "arch": 0,
       "feat": 1,
       "prot": 1,
-      "fix": 1,
+      "fix": 0,
       "cont": "cli",
       "reasons": [
         "Feature incremented due to @mvs-feature set drift (example source: src/api.ts).",

@@ -32,13 +32,16 @@ fn try_run(args: &CheckManifestArgs) -> Result<CheckManifestReport, CommandFailu
     let mut issues: Vec<Issue> = Vec::new();
 
     // 1. Schema field
-    if manifest.schema != crate::mvs::manifest::SCHEMA_V2 {
+    if manifest.schema != crate::mvs::manifest::SCHEMA_V2
+        && manifest.schema != crate::mvs::manifest::SCHEMA_V3
+    {
         issues.push(Issue::warning(
             "$schema",
             format!(
-                "$schema is `{}`, expected `{}`.",
+                "$schema is `{}`, expected `{}` or `{}`.",
                 manifest.schema,
-                crate::mvs::manifest::SCHEMA_V2
+                crate::mvs::manifest::SCHEMA_V2,
+                crate::mvs::manifest::SCHEMA_V3
             ),
         ));
     }

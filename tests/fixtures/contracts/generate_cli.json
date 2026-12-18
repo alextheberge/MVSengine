@@ -11,7 +11,7 @@
   "scan_policy": {},
   "identity": {
     "previous": "0.0.0.0-cli",
-    "current": "0.1.1.1-cli",
+    "current": "0.1.1.0-cli",
     "arch_increment": 0,
     "feat_increment": 1,
     "prot_increment": 1,

@@ -13,6 +13,7 @@ use crate::hashing::hash_items;
 
 pub const SCHEMA_V1: &str = "https://mvs.dev/schema/v1";
 pub const SCHEMA_V2: &str = "https://mvs.dev/schema/v2";
+pub const SCHEMA_V3: &str = "https://mvs.dev/schema/v3";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
@@ -404,7 +405,7 @@ impl Default for AiContract {
 impl Manifest {
     pub fn default_for_context(context: &str) -> Self {
         let mut manifest = Self {
-            schema: SCHEMA_V2.to_string(),
+            schema: SCHEMA_V3.to_string(),
             identity: Identity {
                 mvs: String::new(),
                 arch: 0,
@@ -451,10 +452,19 @@ impl Manifest {
     /// Upgrade v1 (`ARCH.FEAT.PROT-CONT`) manifests to v2 (`ARCH.FEAT.PROT.FIX-CONT`).
     ///
     /// When the identity string is three-part, initialize `fix = prot` so SemVer
-    /// `arch.feat.fix` preserves the legacy third digit.
+    /// `arch.feat.fix` preserves the legacy third digit. Schema v2 and v3
+    /// manifests are left on their own schema. A v3 file is not rewritten to v2.
     pub fn migrate_to_v2_if_needed(&mut self) {
         let three_part = is_three_part_identity(&self.identity.mvs);
-        let needs_schema_bump = self.schema != SCHEMA_V2;
+        let legacy_schema = self.schema == SCHEMA_V1 || self.schema.is_empty();
+        let history_needs_fix = self
+            .history
+            .iter()
+            .any(|entry| is_three_part_identity(&entry.mvs));
+
+        if !three_part && !legacy_schema && !history_needs_fix {
+            return;
+        }
 
         if three_part {
             self.identity.fix = self.identity.prot;
@@ -473,10 +483,10 @@ impl Manifest {
             }
         }
 
-        if needs_schema_bump || three_part {
+        if self.schema != SCHEMA_V3 {
             self.schema = SCHEMA_V2.to_string();
-            self.sync_identity_string();
         }
+        self.sync_identity_string();
     }
 
     pub fn load_if_exists(path: &Path, context: &str) -> Result<Self> {
@@ -524,11 +534,13 @@ impl Manifest {
         Ok(())
     }
 
-    /// Apply axis increments with reset / coupling rules:
-    /// - `arch` bump resets feat/prot/fix to 0, then applies feat/prot increments
-    /// - `feat` or `prot` bump resets fix to 0
-    /// - `prot` bump then sets `fix += 1` so SemVer still moves
-    /// - otherwise apply `fix_increment` alone
+    /// Apply axis increments so the published `ARCH.FEAT.FIX` triple moves forward.
+    ///
+    /// `ARCH`, `FEAT`, and `PROT` only increase. `FIX` becomes 0 when `ARCH` or
+    /// `FEAT` increased, because the published major or minor already moved. A
+    /// `PROT` increase with neither of those adds 1 to `FIX` and does not zero
+    /// `FIX` first. An explicit fix increment applies only when no other
+    /// increment was requested.
     pub fn apply_axis_increments(
         &mut self,
         arch_increment: u64,
@@ -536,26 +548,18 @@ impl Manifest {
         prot_increment: u64,
         fix_increment: u64,
     ) {
-        if arch_increment > 0 {
-            self.identity.feat = 0;
-            self.identity.prot = 0;
-            self.identity.fix = 0;
-            self.identity.arch += arch_increment;
-        }
+        let publication_reset = arch_increment > 0 || feat_increment > 0;
 
-        if feat_increment > 0 || prot_increment > 0 {
-            self.identity.fix = 0;
-        }
-
+        self.identity.arch += arch_increment;
         self.identity.feat += feat_increment;
         self.identity.prot += prot_increment;
 
-        if prot_increment > 0 {
+        if publication_reset {
+            self.identity.fix = 0;
+        } else if prot_increment > 0 {
             self.identity.fix += 1;
-        } else if fix_increment > 0 && feat_increment == 0 && arch_increment == 0 {
+        } else if fix_increment > 0 {
             self.identity.fix += fix_increment;
-        } else if feat_increment > 0 {
-            // feat-only: fix stays 0 after reset
         }
     }
 
@@ -1099,7 +1103,7 @@ mod tests {
     fn default_manifest_has_valid_identity() {
         let manifest = Manifest::default_for_context("cli");
         assert_eq!(manifest.identity.mvs, "0.0.0.0-cli");
-        assert_eq!(manifest.schema, super::SCHEMA_V2);
+        assert_eq!(manifest.schema, super::SCHEMA_V3);
         assert!(manifest.validate().is_ok());
     }
 
@@ -1137,15 +1141,18 @@ mod tests {
     }
 
     #[test]
-    fn apply_axis_increments_prot_resets_then_bumps_fix() {
+    fn apply_axis_increments_prot_only_advances_fix() {
         let mut manifest = Manifest::default_for_context("cli");
         manifest.identity.arch = 1;
         manifest.identity.feat = 10;
         manifest.identity.prot = 4;
         manifest.identity.fix = 7;
         manifest.apply_axis_increments(0, 0, 1, 0);
+        assert_eq!(manifest.identity.arch, 1);
+        assert_eq!(manifest.identity.feat, 10);
         assert_eq!(manifest.identity.prot, 5);
-        assert_eq!(manifest.identity.fix, 1);
+        assert_eq!(manifest.identity.fix, 8);
+        assert_eq!(manifest.identity.package_semver(), "1.10.8");
     }
 
     #[test]
@@ -1162,7 +1169,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_axis_increments_arch_resets_all() {
+    fn apply_axis_increments_arch_keeps_feat_and_prot() {
         let mut manifest = Manifest::default_for_context("cli");
         manifest.identity.arch = 1;
         manifest.identity.feat = 10;
@@ -1170,9 +1177,123 @@ mod tests {
         manifest.identity.fix = 7;
         manifest.apply_axis_increments(1, 0, 1, 0);
         assert_eq!(manifest.identity.arch, 2);
-        assert_eq!(manifest.identity.feat, 0);
-        assert_eq!(manifest.identity.prot, 1);
-        assert_eq!(manifest.identity.fix, 1);
+        assert_eq!(manifest.identity.feat, 10);
+        assert_eq!(manifest.identity.prot, 5);
+        assert_eq!(manifest.identity.fix, 0);
+        assert_eq!(manifest.identity.package_semver(), "2.10.0");
+    }
+
+    #[test]
+    fn schema_stamp_leaves_dogfood_identity_unchanged() {
+        let mut manifest = Manifest::default_for_context("cli");
+        manifest.schema = super::SCHEMA_V2.to_string();
+        manifest.identity.arch = 2;
+        manifest.identity.feat = 6;
+        manifest.identity.prot = 6;
+        manifest.identity.fix = 1;
+        manifest.identity.cont = "cli".to_string();
+        manifest.sync_identity_string();
+        let before = manifest.identity.clone();
+
+        manifest.apply_axis_increments(0, 0, 0, 0);
+        manifest.schema = super::SCHEMA_V3.to_string();
+
+        assert_eq!(manifest.identity.mvs, before.mvs);
+        assert_eq!(manifest.identity.arch, before.arch);
+        assert_eq!(manifest.identity.feat, before.feat);
+        assert_eq!(manifest.identity.prot, before.prot);
+        assert_eq!(manifest.identity.fix, before.fix);
+        assert_eq!(manifest.identity.cont, before.cont);
+        assert_eq!(manifest.identity.mvs, "2.6.6.1-cli");
+        assert_eq!(manifest.identity.package_semver(), "2.6.1");
+        assert_eq!(manifest.schema, super::SCHEMA_V3);
+    }
+
+    #[test]
+    fn load_migration_keeps_v2_and_does_not_downgrade_v3() {
+        let mut v2 = Manifest::default_for_context("cli");
+        v2.schema = super::SCHEMA_V2.to_string();
+        v2.identity.arch = 2;
+        v2.identity.feat = 6;
+        v2.identity.prot = 6;
+        v2.identity.fix = 1;
+        v2.identity.cont = "cli".to_string();
+        v2.sync_identity_string();
+        v2.migrate_to_v2_if_needed();
+        assert_eq!(v2.schema, super::SCHEMA_V2);
+        assert_eq!(v2.identity.mvs, "2.6.6.1-cli");
+
+        let mut v3 = v2.clone();
+        v3.schema = super::SCHEMA_V3.to_string();
+        v3.migrate_to_v2_if_needed();
+        assert_eq!(v3.schema, super::SCHEMA_V3);
+        assert_eq!(v3.identity.mvs, "2.6.6.1-cli");
+    }
+
+    #[test]
+    fn publication_triple_is_strictly_monotonic() {
+        let starts = [(0, 0, 0, 0), (1, 10, 4, 7), (2, 6, 6, 1)];
+        for (arch, feat, prot, fix) in starts {
+            for arch_increment in 0..3 {
+                for feat_increment in 0..3 {
+                    for prot_increment in 0..3 {
+                        for fix_increment in 0..3 {
+                            let mut manifest = Manifest::default_for_context("cli");
+                            manifest.identity.arch = arch;
+                            manifest.identity.feat = feat;
+                            manifest.identity.prot = prot;
+                            manifest.identity.fix = fix;
+                            manifest.sync_identity_string();
+
+                            manifest.apply_axis_increments(
+                                arch_increment,
+                                feat_increment,
+                                prot_increment,
+                                fix_increment,
+                            );
+
+                            assert_eq!(manifest.identity.arch, arch + arch_increment);
+                            assert_eq!(manifest.identity.feat, feat + feat_increment);
+                            assert_eq!(manifest.identity.prot, prot + prot_increment);
+
+                            let before = (arch, feat, fix);
+                            let after = (
+                                manifest.identity.arch,
+                                manifest.identity.feat,
+                                manifest.identity.fix,
+                            );
+                            let any_increment = arch_increment > 0
+                                || feat_increment > 0
+                                || prot_increment > 0
+                                || fix_increment > 0;
+                            if any_increment {
+                                assert!(
+                                    semver_triple_is_newer(after, before),
+                                    "publication did not advance from {before:?} to {after:?} \
+                                     for increments ({arch_increment}, {feat_increment}, {prot_increment}, {fix_increment})"
+                                );
+                            } else {
+                                assert_eq!(after, before);
+                            }
+
+                            if arch_increment > 0 || feat_increment > 0 {
+                                assert_eq!(manifest.identity.fix, 0);
+                            } else if prot_increment > 0 {
+                                assert_eq!(manifest.identity.fix, fix + 1);
+                            } else {
+                                assert_eq!(manifest.identity.fix, fix + fix_increment);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn semver_triple_is_newer(after: (u64, u64, u64), before: (u64, u64, u64)) -> bool {
+        after.0 > before.0
+            || (after.0 == before.0 && after.1 > before.1)
+            || (after.0 == before.0 && after.1 == before.1 && after.2 > before.2)
     }
 
     #[test]

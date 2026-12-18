@@ -196,7 +196,7 @@ A team can run MVS **alongside** its existing release process before deciding to
 mvs-manager lint --advisory --root . --manifest mvs.json
 ```
 
-Shadow mode runs the exact same drift checks as `lint`, but **always exits 0** and reports what MVS would require instead of failing the build: `status` is `advisory_clean` or `advisory_drift`, and a `shadow` object gives the projected identity (`MVS would require 2.5.0.1-cli, currently 2.4.4.1-cli`) alongside the current one. Because PROT never appears in the SemVer projection, this is often the clearest way to show a team a protocol break their existing process would publish invisibly.
+Shadow mode runs the exact same drift checks as `lint`, but **always exits 0** and reports what MVS would require instead of failing the build: `status` is `advisory_clean` or `advisory_drift`, and a `shadow` object gives the projected identity (`MVS would require 2.4.5.2-cli, currently 2.4.4.1-cli`) alongside the current one. PROT stays out of the SemVer projection. A protocol-only change still publishes a newer patch, and the shadow identity is where the protocol coordinate is visible.
 
 - **GitHub**: `.github/actions/mvs-action` with `mode: shadow` posts (and keeps updated) a single PR comment with the shadow summary and, when the base branch's manifest is reachable, the axis diff between base and head. See [docs/INSTALL_AND_CI.md](docs/INSTALL_AND_CI.md).
 - **GitLab CI / CircleCI / Azure Pipelines / Buildkite**: ready-made snippets in [docs/INSTALL_AND_CI.md](docs/INSTALL_AND_CI.md).
