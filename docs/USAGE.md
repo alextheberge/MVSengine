@@ -43,11 +43,14 @@ Skip generated or vendor-like paths under the scan root:
 mvs-manager generate --root . --manifest mvs.json --context cli --exclude-path src/generated
 ```
 
-Use `--arch-break` for explicit data/schema breaks:
+Use `--arch-break` for explicit data/schema breaks, and `--prot-break` for a protocol break the crawler cannot see:
 
 ```bash
 mvs-manager generate --root . --manifest mvs.json --context cli --arch-break --arch-reason "persistent schema migration"
+mvs-manager generate --root . --manifest mvs.json --context cli --prot-break --prot-reason "webhook payload removed a field"
 ```
+
+`--rebaseline` records the crawled diff and refreshes evidence without an inferred axis increment. An explicit `--arch-break` or `--prot-break` on the same command still applies.
 
 Use `--fix` for bug-fix / minor releases when evidence did not drift:
 
@@ -55,7 +58,7 @@ Use `--fix` for bug-fix / minor releases when evidence did not drift:
 mvs-manager generate --root . --manifest mvs.json --context cli --fix
 ```
 
-`--auto-fix` bumps FIX only when no ARCH/FEAT/PROT change (handy for release remediation). Package SemVer is `ARCH.FEAT.FIX`; see [CONTRACT_2X.md](CONTRACT_2X.md).
+`--auto-fix` bumps FIX only when no ARCH/FEAT/PROT change (handy for release remediation). Package SemVer is `ARCH.FEAT.FIX`. Recorded v2 identities follow [CONTRACT_2X.md](CONTRACT_2X.md). New generates follow [CONTRACT_3X.md](CONTRACT_3X.md).
 
 Range strategy flags:
 
@@ -541,9 +544,9 @@ See [docs/INSTALL_AND_CI.md](INSTALL_AND_CI.md) for GitHub Actions examples, pin
 
 ## Troubleshooting
 
-### `Lint failed ... Public API signature drift detected`
+### `Lint failed ... Feature incremented` or `Protocol incremented`
 - Run `mvs-manager generate` and commit updated `mvs.json`.
-- If this is a true integration break, verify `PROT` increment rationale in output.
+- An addition names the new symbols and requests `FEAT`. A removal names the dropped symbols, requests `PROT`, and raises the compatibility floor.
 
 ### `Checksum mismatch`
 - Re-download archive + checksums.

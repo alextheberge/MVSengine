@@ -48,16 +48,16 @@
   },
   "identity": {
     "previous": "0.0.0.0-cli",
-    "current": "0.1.1.0-cli",
+    "current": "0.1.0.0-cli",
     "arch_increment": 0,
     "feat_increment": 1,
-    "prot_increment": 1,
+    "prot_increment": 0,
     "fix_increment": 0
   },
   "reasons": [
-    "Feature incremented due to @mvs-feature set drift (example source: src/api.ts).",
-    "Protocol incremented due to @mvs-protocol surface drift (example source: src/api.ts).",
-    "Protocol incremented due to public API signature drift (example source: src/api.ts)."
+    "Feature incremented due to @mvs-feature additions: auth_flow.",
+    "Feature incremented due to @mvs-protocol additions: auth-api-v1.",
+    "Feature incremented due to public API additions: src/api.ts|ts/js:function login(username: string): string."
   ],
   "evidence": {
     "feature_hash": "657c0531e0bacdb1c088572362058980d0b859cac47e593fa779086b4854530c",

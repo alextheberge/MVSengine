@@ -297,7 +297,82 @@ fn lint_fails_after_public_api_drift_without_regeneration() {
     ])
     .assert()
     .failure()
-    .stdout(contains("Public API signature drift detected"));
+    .stdout(contains(
+        "Feature incremented due to public API additions: src/api.ts|ts/js:function rotateToken(token: string): string.",
+    ));
+}
+
+#[test]
+fn addition_keeps_protocol_and_removal_raises_the_floor() {
+    let temp = TempWorkspace::new();
+    let (project_root, manifest_path) = generator_fixture_workspace(&temp);
+    let root = project_root.to_str().expect("non-utf8 path");
+    let manifest = manifest_path.to_str().expect("non-utf8 path");
+
+    let generate = |label: &str| {
+        binary_cmd()
+            .args([
+                "generate",
+                "--root",
+                root,
+                "--manifest",
+                manifest,
+                "--context",
+                "cli",
+            ])
+            .assert()
+            .success();
+        let payload: Value = serde_json::from_str(
+            &fs::read_to_string(&manifest_path).unwrap_or_else(|_| panic!("{label} manifest")),
+        )
+        .unwrap_or_else(|_| panic!("{label} manifest json"));
+        payload
+    };
+
+    let initial = generate("initial");
+    assert_eq!(initial["identity"]["mvs"], "0.1.0.0-cli");
+    assert_eq!(initial["identity"]["prot"], 0);
+    assert_eq!(initial["compatibility"]["host_range"]["min_prot"], 0);
+
+    let api_file = project_root.join("src/api.ts");
+    let original = fs::read_to_string(&api_file).expect("failed to read API file");
+    fs::write(
+        &api_file,
+        format!(
+            "{original}\nexport function rotateToken(token: string): string {{ return token; }}\n"
+        ),
+    )
+    .expect("failed to add a public function");
+
+    let added = generate("addition");
+    assert_eq!(added["identity"]["mvs"], "0.2.0.0-cli");
+    assert_eq!(added["identity"]["prot"], 0);
+    assert_eq!(added["identity"]["feat"], 2);
+    assert_eq!(added["compatibility"]["host_range"]["min_prot"], 0);
+    assert_eq!(added["compatibility"]["extension_range"]["min_prot"], 0);
+
+    let with_addition = fs::read_to_string(&api_file).expect("failed to reread API file");
+    let without_build_session = with_addition
+        .lines()
+        .filter(|line| !line.contains("buildSession"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&api_file, format!("{without_build_session}\n")).expect("failed to remove export");
+
+    let removed = generate("removal");
+    assert_eq!(removed["identity"]["mvs"], "0.2.1.1-cli");
+    assert_eq!(removed["identity"]["feat"], 2);
+    assert_eq!(removed["identity"]["prot"], 1);
+    assert_eq!(removed["identity"]["fix"], 1);
+    assert_eq!(removed["compatibility"]["host_range"]["min_prot"], 1);
+    assert_eq!(removed["compatibility"]["extension_range"]["min_prot"], 1);
+    let reasons = removed["history"]
+        .as_array()
+        .and_then(|entries| entries.last())
+        .map(|entry| entry["reasons"].to_string())
+        .unwrap_or_default();
+    assert!(reasons.contains("public API removals"));
+    assert!(reasons.contains("buildSession"));
 }
 
 #[test]
@@ -931,7 +1006,8 @@ fn lint_advisory_never_fails_and_reports_projected_identity() {
             .unwrap_or_default()
             >= 1
     );
-    assert_eq!(drifted_payload["shadow"]["would_require_prot"], true);
+    assert_eq!(drifted_payload["shadow"]["would_require_feat"], true);
+    assert_eq!(drifted_payload["shadow"]["would_require_prot"], false);
     assert_ne!(
         drifted_payload["shadow"]["projected_identity"],
         drifted_payload["shadow"]["current_identity"]
@@ -3195,7 +3271,8 @@ fn lint_accepts_legacy_rust_signature_format_and_generate_rewrites_it() {
         &fs::read_to_string(&manifest_path).expect("failed to read rewritten manifest"),
     )
     .expect("rewritten manifest should be valid JSON");
-    assert_eq!(rewritten["identity"]["mvs"], "0.1.1.0-cli");
+    assert_eq!(rewritten["identity"]["mvs"], "0.1.0.0-cli");
+    assert_eq!(rewritten["identity"]["prot"], 0);
     assert_eq!(rewritten["identity"]["fix"], 0);
     assert_eq!(rewritten["$schema"], "https://mvs.dev/schema/v3");
     assert_eq!(
@@ -3689,6 +3766,7 @@ fn manifest_with_history(path: &Path) {
             fix: 0,
             cont: "cli".to_string(),
             reasons: vec!["initial".to_string()],
+            classification: mvs_manager::mvs::manifest::HistoryClassification::default(),
             changed_at_unix: 1,
         },
         HistoryEntry {
@@ -3699,6 +3777,7 @@ fn manifest_with_history(path: &Path) {
             fix: 0,
             cont: "cli".to_string(),
             reasons: vec!["protocol change".to_string()],
+            classification: mvs_manager::mvs::manifest::HistoryClassification::default(),
             changed_at_unix: 2,
         },
         HistoryEntry {
@@ -3709,6 +3788,7 @@ fn manifest_with_history(path: &Path) {
             fix: 4,
             cont: "cli".to_string(),
             reasons: vec!["feature additions".to_string()],
+            classification: mvs_manager::mvs::manifest::HistoryClassification::default(),
             changed_at_unix: 3,
         },
     ];

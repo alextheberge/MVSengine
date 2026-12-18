@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use crate::mvs::crawler::crawl_codebase;
 use crate::mvs::hashing::hash_items;
 use crate::mvs::manifest::{
-    Evidence, Identity, Manifest, ProtocolRange, PublicApiSnapshot, ScanPolicy, VersionFileEntry,
-    VersionFileKind, VersionProjection,
+    Evidence, HistoryClassification, Identity, Manifest, ProtocolRange, PublicApiSnapshot,
+    ScanPolicy, VersionFileEntry, VersionFileKind, VersionProjection,
 };
 use crate::mvs::project_detect::{self, ProjectDetection};
 use crate::mvs::schemes::{self, AxisMapping, LegacyVersion, MvsAxes, VersionScheme};
@@ -250,13 +250,16 @@ pub fn build_plan(
     }
     manifest.release.version_files = version_files;
 
-    manifest.append_history_entry(vec![format!(
-        "Migrated from {} `{}` (scheme: {}, mapping: {}).",
-        source_label.replace('_', " "),
-        source_version,
-        legacy.scheme.as_str(),
-        mapping_source
-    )]);
+    manifest.append_history_entry(
+        vec![format!(
+            "Migrated from {} `{}` (scheme: {}, mapping: {}).",
+            source_label.replace('_', " "),
+            source_version,
+            legacy.scheme.as_str(),
+            mapping_source
+        )],
+        HistoryClassification::default(),
+    );
 
     let advisories = schemes::advisories(&legacy, &mapping);
 

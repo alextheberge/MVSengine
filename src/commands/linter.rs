@@ -13,6 +13,7 @@ use crate::commands::output::{emit_error, emit_json, CommandFailure};
 use crate::mvs::crawler::{crawl_codebase, ApiSignature};
 use crate::mvs::hashing::{hash_file, hash_items};
 use crate::mvs::manifest::{Evidence, InventoryDiff, Manifest, PublicApiSnapshot};
+use mvs_core::decision::{self, DecisionInput};
 
 /// @mvs-feature("manifest_linting")
 /// @mvs-protocol("cli_lint_command")
@@ -45,6 +46,9 @@ fn run_remediate(args: &LintArgs) -> i32 {
         ai_schema: args.ai_schema.clone(),
         arch_break: false,
         arch_reason: None,
+        prot_break: false,
+        prot_reason: None,
+        rebaseline: false,
         fix: args.fix,
         auto_fix: args.auto_fix,
         lock_step: false,
@@ -114,31 +118,34 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
         &crawl.excluded_paths,
     );
 
-    if manifest.evidence.feature_hash != feature_hash || !inventory_diff.features.is_empty() {
-        failures.push(format!(
-            "Feature inventory drift detected. {} Run `mvs-manager generate` to evaluate FEAT increment.",
-            summarize_string_diff(&inventory_diff.features)
-        ));
-    }
-
-    if manifest.evidence.protocol_hash != protocol_hash || !inventory_diff.protocols.is_empty() {
-        failures.push(format!(
-            "Protocol surface drift detected. {} PROT increment is required.",
-            summarize_string_diff(&inventory_diff.protocols)
-        ));
-    }
-
-    if manifest.evidence.public_api_hash != public_api_hash || !inventory_diff.public_api.is_empty()
+    let ai_schema_changed = manifest.ai_contract.tool_schema_hash != ai_schema_hash;
+    let decision = decision::decide(DecisionInput {
+        diff: &inventory_diff,
+        ai_schema_changed,
+        arch_break: false,
+        arch_reason: None,
+        prot_break: false,
+        prot_reason: None,
+        rebaseline: false,
+        bump_fix: false,
+        auto_fix: false,
+    });
+    let axis_change =
+        decision.arch_increment > 0 || decision.feat_increment > 0 || decision.prot_increment > 0;
+    if axis_change {
+        failures.extend(
+            decision
+                .reasons
+                .iter()
+                .map(|reason| format!("{reason} Run `mvs-manager generate` to record it.")),
+        );
+    } else if manifest.evidence.feature_hash != feature_hash
+        || manifest.evidence.protocol_hash != protocol_hash
+        || manifest.evidence.public_api_hash != public_api_hash
+        || ai_schema_changed
     {
-        failures.push(format!(
-            "Public API signature drift detected. {} Build must fail until PROT is incremented and manifest is regenerated.",
-            summarize_public_api_diff(&inventory_diff.public_api)
-        ));
-    }
-
-    if manifest.ai_contract.tool_schema_hash != ai_schema_hash {
         failures.push(
-            "AI tool-calling schema hash drift detected. PROT increment is required for AI contract changes."
+            "Evidence hashes differ from the current crawl with no axis change. Run `mvs-manager generate` to refresh evidence."
                 .to_string(),
         );
     }
@@ -176,16 +183,8 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
     // What `generate` would decide for FEAT/PROT right now, independent of
     // `failures` (which also covers the unrelated AI-capability-liveness
     // check) — used for `--advisory`'s "MVS would require..." summary.
-    let feat_increment = u64::from(
-        manifest.evidence.feature_hash != feature_hash || !inventory_diff.features.is_empty(),
-    );
-    let prot_increment = u64::from(
-        manifest.evidence.protocol_hash != protocol_hash
-            || !inventory_diff.protocols.is_empty()
-            || manifest.evidence.public_api_hash != public_api_hash
-            || !inventory_diff.public_api.is_empty()
-            || manifest.ai_contract.tool_schema_hash != ai_schema_hash,
-    );
+    let feat_increment = decision.feat_increment;
+    let prot_increment = decision.prot_increment;
 
     let shadow = if args.advisory {
         let mut projected = manifest.clone();
@@ -250,50 +249,6 @@ fn build_public_api_inventory(signatures: &[ApiSignature]) -> Vec<PublicApiSnaps
     inventory.sort();
     inventory.dedup();
     inventory
-}
-
-fn summarize_string_diff(diff: &crate::mvs::manifest::StringInventoryDiff) -> String {
-    let mut details = Vec::new();
-    if !diff.added.is_empty() {
-        details.push(format!("Added: {}", diff.added.join(", ")));
-    }
-    if !diff.removed.is_empty() {
-        details.push(format!("Removed: {}", diff.removed.join(", ")));
-    }
-    if details.is_empty() {
-        "Semantic snapshots are out of date.".to_string()
-    } else {
-        details.join(" ")
-    }
-}
-
-fn summarize_public_api_diff(diff: &crate::mvs::manifest::PublicApiInventoryDiff) -> String {
-    let mut details = Vec::new();
-    if !diff.added.is_empty() {
-        details.push(format!(
-            "Added: {}",
-            diff.added
-                .iter()
-                .map(|item| format!("{}|{}", item.file, item.signature))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    }
-    if !diff.removed.is_empty() {
-        details.push(format!(
-            "Removed: {}",
-            diff.removed
-                .iter()
-                .map(|item| format!("{}|{}", item.file, item.signature))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    }
-    if details.is_empty() {
-        "Semantic snapshots are out of date.".to_string()
-    } else {
-        details.join(" ")
-    }
 }
 
 fn render_lint_report(

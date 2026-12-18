@@ -348,7 +348,55 @@ pub struct HistoryEntry {
     pub fix: u64,
     pub cont: String,
     pub reasons: Vec<String>,
+    #[serde(default, skip_serializing_if = "HistoryClassification::is_empty")]
+    pub classification: HistoryClassification,
     pub changed_at_unix: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, Eq, PartialEq)]
+pub struct HistoryClassification {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features_added: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features_removed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protocols_added: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protocols_removed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub public_api_added: Vec<PublicApiSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub public_api_removed: Vec<PublicApiSnapshot>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rebaseline: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+impl HistoryClassification {
+    pub fn is_empty(&self) -> bool {
+        self.features_added.is_empty()
+            && self.features_removed.is_empty()
+            && self.protocols_added.is_empty()
+            && self.protocols_removed.is_empty()
+            && self.public_api_added.is_empty()
+            && self.public_api_removed.is_empty()
+            && !self.rebaseline
+    }
+
+    pub fn from_diff(diff: &InventoryDiff) -> Self {
+        Self {
+            features_added: diff.features.added.clone(),
+            features_removed: diff.features.removed.clone(),
+            protocols_added: diff.protocols.added.clone(),
+            protocols_removed: diff.protocols.removed.clone(),
+            public_api_added: diff.public_api.added.clone(),
+            public_api_removed: diff.public_api.removed.clone(),
+            rebaseline: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, Eq, PartialEq, Ord, PartialOrd)]
@@ -563,7 +611,11 @@ impl Manifest {
         }
     }
 
-    pub fn append_history_entry(&mut self, reasons: Vec<String>) {
+    pub fn append_history_entry(
+        &mut self,
+        reasons: Vec<String>,
+        classification: HistoryClassification,
+    ) {
         if reasons.is_empty() {
             return;
         }
@@ -576,6 +628,7 @@ impl Manifest {
             fix: self.identity.fix,
             cont: self.identity.cont.clone(),
             reasons,
+            classification,
             changed_at_unix: current_unix_timestamp(),
         };
         self.history.push(entry);
@@ -1094,9 +1147,9 @@ fn current_unix_timestamp() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        Evidence, GoExportFollowing, LuaExportFollowing, Manifest, ProtocolRange,
-        PublicApiSnapshot, PythonExportFollowing, RubyExportFollowing, RustExportFollowing,
-        ScanPolicy, TsExportFollowing,
+        Evidence, GoExportFollowing, HistoryClassification, LuaExportFollowing, Manifest,
+        ProtocolRange, PublicApiSnapshot, PythonExportFollowing, RubyExportFollowing,
+        RustExportFollowing, ScanPolicy, TsExportFollowing,
     };
 
     #[test]
@@ -1320,9 +1373,10 @@ mod tests {
         let mut manifest = Manifest::default_for_context("cli");
         manifest.identity.prot = 12;
         manifest.sync_identity_string();
-        manifest.append_history_entry(vec![
-            "Protocol incremented due to Auth Flow break in /src/api/auth.ts.".to_string(),
-        ]);
+        manifest.append_history_entry(
+            vec!["Protocol incremented due to Auth Flow break in /src/api/auth.ts.".to_string()],
+            HistoryClassification::default(),
+        );
 
         let reason = manifest.latest_protocol_reason(12);
         assert!(reason.is_some());

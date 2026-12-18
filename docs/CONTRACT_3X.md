@@ -58,38 +58,36 @@ The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is with
 
 `PROT` stays out of the registry triple. The patch step exists so a new artifact can be published. It does not tell a SemVer solver that callers broke.
 
-## Classification, specified and not yet implemented
+## Classification
 
-Until the follow-on change lands, hash inequality is still the bump trigger, and a pure addition still requests `PROT + 1`. The intended classification, so later work does not renegotiate it:
+`generate` and `lint` call the same `mvs-core` decision. Hash inequality is no longer a bump. A pure addition requests `FEAT + 1` and leaves `PROT` alone. A removal requests `PROT + 1`, and the default range strategy becomes lock-step so `min_prot` rises to the new `PROT`. `--backwards-compatible N` and `--lock-step` still override that default. History stores the added and removed sets on the entry.
+
+`--prot-break` attests a protocol break the crawler cannot see, the same kind of attestation as `--arch-break`. `--rebaseline` records the diff and the reason `Scan policy rebaseline. No axis increment.` without an inferred bump. Explicit `--arch-break` and `--prot-break` still apply during a rebaseline.
 
 | Diff | Axes | Ranges |
 |---|---|---|
 | Public symbols added, none removed or changed | `FEAT + 1`. `PROT` unchanged | Widen `max_prot` up to the current `PROT`. Floor stays |
-| Symbol removed, or same symbol with a different signature | `PROT + 1`, and `FIX + 1` when `FEAT` did not move | Floor becomes the new `PROT` unless `--backwards-compatible N` |
-| Same symbol and signature, file path changed | No axis | Unchanged. Until symbol identity exists, a move is a removal plus an addition and raises `PROT` |
+| Symbol removed, or the same file's signature replaced | `PROT + 1`, and `FIX + 1` when `FEAT` did not move | Floor becomes the new `PROT` unless `--backwards-compatible N` |
 | `@mvs-feature` name added | `FEAT + 1` | Unchanged |
 | `@mvs-feature` or `@mvs-protocol` name removed | `PROT + 1` | Floor raises |
 | New `@mvs-protocol` name, signatures compatible | `FEAT + 1` | Unchanged. An unseen break is `--prot-break` |
 | AI schema hash changed, schema not yet parsed | `PROT + 1` | Floor raises |
-| `scan_policy` explains the whole diff | No axis. History reason: rebaseline | Unchanged |
-| Data-contract inventory changed | Lint fails. `ARCH` moves only with `--arch-break` | `ARCH` is not inferred from a hash |
+| `--rebaseline` | No inferred axis. History reason: rebaseline. The diff is still stored | Unchanged |
 
-Later evidence fields (`symbol_id`, `policy_hash`, `data_contract_inventory`, a `requires` list, history classification) are additive and absent from this generation. Empty or missing values mean “legacy row”, compared by file plus signature.
+A file move is still a removal plus an addition, so it raises `PROT`, until `symbol_id` exists. Automatic policy attribution, data-contract inventory, a `requires` list, and a parsed AI schema are not in this change. Empty or missing values mean “legacy row”, compared by file plus signature. History classification is written when a generate records a diff. An empty classification is omitted.
 
-## Golden fixtures this generation changes
+## Golden fixtures
 
-These fixtures embed a `generate` result. From `0.0.0.0-cli`, a combined `FEAT` and `PROT` increment now ends at `0.1.1.0-cli` (`fix = 0`) rather than `0.1.1.1-cli` (`fix = 1`).
+A fresh generate that adds features and also changes the AI schema hash still ends at `0.1.1.0-cli`, and the protocol break pins both ranges to `PROT` 1. A fresh generate with additions and no AI schema ends at `0.1.0.0-cli` and leaves the floor at 0. Adding one more public symbol after that projects `0.2.0.0-cli` and does not request `PROT`.
 
-- `tests/fixtures/contracts/generate_cli.json` — `identity.current`
-- `tests/fixtures/contracts/generate_boundary_debug.json` — `identity.current`
-- `tests/fixtures/contracts/generator_manifest_cli.json` — `$schema`, identity, history entry
-- `tests/fixtures/contracts/lint_advisory_drift.json` — `current_identity` follows that generate. The following protocol-only projection moves the published patch (`0.1.1.0` → `0.1.2.1`, published `0.1.0` → `0.1.1`)
-- `tests/fixtures/contracts/migrate_plan.json` — `$schema` of the proposed manifest, because newly created manifests are stamped v3
+- `tests/fixtures/contracts/generate_cli.json` — classified reasons and `lock-step`
+- `tests/fixtures/contracts/generate_boundary_debug.json` — `0.1.0.0-cli`, `prot_increment` 0
+- `tests/fixtures/contracts/generator_manifest_cli.json` — floor at 1, history classification
+- `tests/fixtures/contracts/lint_public_api_drift.json` and `lint_advisory_drift.json` — an addition is a feature increment
 
 These stay put:
 
 - `tests/fixtures/contracts/report_manifest_diff.json` — the v1 load migration still sets `fix = prot`, so a three-part `0.1.1-cli` still becomes `0.1.1.1-cli`
 - `tests/fixtures/contracts/semver_all_targets.json` — reads the dogfood manifest, which stays `2.6.6.1-cli`
+- `tests/fixtures/contracts/migrate_plan.json` — an empty classification is omitted
 - Dogfood `mvs.json` — identity and schema stay until a real `generate`
-
-`tests/integration_cli.rs` asserts the rewritten legacy manifest identity. That assertion moves from `0.1.1.1-cli` / `fix = 1` to `0.1.1.0-cli` / `fix = 0` with the fixture updates.

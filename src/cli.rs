@@ -208,6 +208,17 @@ pub struct GenerateArgs {
     #[arg(long)]
     pub arch_reason: Option<String>,
 
+    /// Attest a protocol break the crawler cannot see.
+    #[arg(long, default_value_t = false)]
+    pub prot_break: bool,
+
+    #[arg(long)]
+    pub prot_reason: Option<String>,
+
+    /// Record the crawled evidence without incrementing an axis.
+    #[arg(long, default_value_t = false)]
+    pub rebaseline: bool,
+
     /// Increment the FIX axis for a bugfix / minor release (no FEAT/PROT drift required).
     #[arg(long, default_value_t = false)]
     pub fix: bool,

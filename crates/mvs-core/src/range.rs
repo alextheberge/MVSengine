@@ -152,6 +152,7 @@ mod tests {
             fix,
             cont: "cli".to_string(),
             reasons: vec!["test".to_string()],
+            classification: crate::manifest::HistoryClassification::default(),
             changed_at_unix: 0,
         }
     }

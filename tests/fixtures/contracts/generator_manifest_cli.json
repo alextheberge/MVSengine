@@ -10,11 +10,11 @@
   },
   "compatibility": {
     "host_range": {
-      "min_prot": 0,
+      "min_prot": 1,
       "max_prot": 1
     },
     "extension_range": {
-      "min_prot": 0,
+      "min_prot": 1,
       "max_prot": 1
     },
     "legacy_shims": []
@@ -83,11 +83,50 @@
       "fix": 0,
       "cont": "cli",
       "reasons": [
-        "Feature incremented due to @mvs-feature set drift (example source: src/api.ts).",
-        "Protocol incremented due to @mvs-protocol surface drift (example source: src/api.ts).",
-        "Protocol incremented due to public API signature drift (example source: src/api.ts).",
-        "Protocol incremented due to AI tool schema hash drift (tool-calling contract changed)."
+        "Feature incremented due to @mvs-feature additions: auth_flow, offline_storage, rust_surface.",
+        "Feature incremented due to @mvs-protocol additions: auth-api-v1, rust_api, token_handshake.",
+        "Feature incremented due to public API additions: src/api.ts|ts/js:const buildSession, src/api.ts|ts/js:function login(username: string, password: string): Promise<string>, src/api.ts|ts/js:interface Session, src/lib.rs|rust:fn handshake(version: u32) -> bool, src/lib.rs|rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool, src/lib.rs|rust:struct HostAdapter.",
+        "Protocol incremented due to AI tool schema hash drift (tool-calling contract changed).",
+        "Range strategy `lock-step` applied (host/extension ranges pinned to PROT 1)."
       ],
+      "classification": {
+        "features_added": [
+          "auth_flow",
+          "offline_storage",
+          "rust_surface"
+        ],
+        "protocols_added": [
+          "auth-api-v1",
+          "rust_api",
+          "token_handshake"
+        ],
+        "public_api_added": [
+          {
+            "file": "src/api.ts",
+            "signature": "ts/js:const buildSession"
+          },
+          {
+            "file": "src/api.ts",
+            "signature": "ts/js:function login(username: string, password: string): Promise<string>"
+          },
+          {
+            "file": "src/api.ts",
+            "signature": "ts/js:interface Session"
+          },
+          {
+            "file": "src/lib.rs",
+            "signature": "rust:fn handshake(version: u32) -> bool"
+          },
+          {
+            "file": "src/lib.rs",
+            "signature": "rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool"
+          },
+          {
+            "file": "src/lib.rs",
+            "signature": "rust:struct HostAdapter"
+          }
+        ]
+      },
       "changed_at_unix": 0
     }
   ]

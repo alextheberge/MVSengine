@@ -11,6 +11,7 @@
 //! `mvs-crawler` crate, and git/process-shelling lives in `mvs-manager`
 //! itself, since neither belongs in an embeddable core.
 
+pub mod decision;
 pub mod hashing;
 pub mod manifest;
 pub mod project_detect;

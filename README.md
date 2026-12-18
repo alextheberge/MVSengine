@@ -553,7 +553,7 @@ Example `lint --format json` failure shape:
   "exit_code": 20,
   "failure_count": 1,
   "failures": [
-    "Public API signature drift detected. Added: src/api.ts|ts/js:function rotateToken(token:string): string Build must fail until PROT is incremented and manifest is regenerated."
+    "Feature incremented due to public API additions: src/api.ts|ts/js:function rotateToken(token: string): string. Run `mvs-manager generate` to record it."
   ]
 }
 ```

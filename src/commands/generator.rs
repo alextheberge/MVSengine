@@ -7,7 +7,7 @@ use crate::cli::{
 };
 use crate::commands::boundary_debug::{build_boundary_debug, BoundaryDebugReport};
 use crate::commands::output::{emit_error, emit_json, CommandFailure};
-use crate::mvs::crawler::{crawl_codebase, ApiSignature, CrawlReport};
+use crate::mvs::crawler::{crawl_codebase, ApiSignature};
 use crate::mvs::hashing::{hash_file, hash_items};
 use crate::mvs::manifest::{
     Evidence, InventoryDiff, LegacyShim, Manifest, ProtocolRange, PublicApiSnapshot,
@@ -71,19 +71,20 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
         manifest.ai_contract.tool_schema_hash.clone()
     };
 
-    let decision = derive_axis_decision(AxisInputs {
-        manifest: &manifest,
-        crawl: &crawl,
-        feature_hash: &feature_hash,
-        protocol_hash: &protocol_hash,
-        public_api_hash: &public_api_hash,
-        ai_schema_hash: &ai_schema_hash,
+    let ai_schema_changed =
+        !ai_schema_hash.is_empty() && manifest.ai_contract.tool_schema_hash != ai_schema_hash;
+    let decision = mvs_core::decision::decide(mvs_core::decision::DecisionInput {
+        diff: &inventory_diff,
+        ai_schema_changed,
         arch_break: args.arch_break,
         arch_reason: args.arch_reason.as_deref(),
+        prot_break: args.prot_break,
+        prot_reason: args.prot_reason.as_deref(),
+        rebaseline: args.rebaseline,
         bump_fix: args.fix,
         auto_fix: args.auto_fix,
     });
-    let range_strategy = resolve_range_strategy(args);
+    let range_strategy = resolve_range_strategy(args, decision.breaking);
 
     manifest.apply_axis_increments(
         decision.arch_increment,
@@ -119,7 +120,7 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
     if let Some(strategy_reason) = apply_range_strategy(&mut manifest, range_strategy) {
         reasons_to_persist.push(strategy_reason);
     }
-    manifest.append_history_entry(reasons_to_persist.clone());
+    manifest.append_history_entry(reasons_to_persist.clone(), decision.classification.clone());
 
     if !args.dry_run {
         manifest.write(&args.manifest).map_err(|error| {
@@ -164,28 +165,6 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
             diff: inventory_diff,
         },
     })
-}
-
-#[derive(Debug, Default)]
-struct AxisDecision {
-    arch_increment: u64,
-    feat_increment: u64,
-    prot_increment: u64,
-    fix_increment: u64,
-    reasons: Vec<String>,
-}
-
-struct AxisInputs<'a> {
-    manifest: &'a Manifest,
-    crawl: &'a CrawlReport,
-    feature_hash: &'a str,
-    protocol_hash: &'a str,
-    public_api_hash: &'a str,
-    ai_schema_hash: &'a str,
-    arch_break: bool,
-    arch_reason: Option<&'a str>,
-    bump_fix: bool,
-    auto_fix: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -243,87 +222,6 @@ struct GenerateEvidenceReport {
     protocol_inventory_count: usize,
     public_api_inventory_count: usize,
     diff: InventoryDiff,
-}
-
-fn derive_axis_decision(inputs: AxisInputs<'_>) -> AxisDecision {
-    let mut decision = AxisDecision::default();
-
-    if inputs.manifest.evidence.feature_hash != inputs.feature_hash {
-        decision.feat_increment = 1;
-        let source = inputs
-            .crawl
-            .feature_occurrences
-            .first()
-            .map(|entry| entry.file.as_str())
-            .unwrap_or("unknown source");
-        decision.reasons.push(format!(
-            "Feature incremented due to @mvs-feature set drift (example source: {}).",
-            source
-        ));
-    }
-
-    if inputs.manifest.evidence.protocol_hash != inputs.protocol_hash {
-        decision.prot_increment = 1;
-        let source = inputs
-            .crawl
-            .protocol_occurrences
-            .first()
-            .map(|entry| entry.file.as_str())
-            .unwrap_or("unknown source");
-        decision.reasons.push(format!(
-            "Protocol incremented due to @mvs-protocol surface drift (example source: {}).",
-            source
-        ));
-    }
-
-    if inputs.manifest.evidence.public_api_hash != inputs.public_api_hash {
-        decision.prot_increment = 1;
-        let source = inputs
-            .crawl
-            .public_api
-            .first()
-            .map(|entry| entry.file.as_str())
-            .unwrap_or("unknown source");
-        decision.reasons.push(format!(
-            "Protocol incremented due to public API signature drift (example source: {}).",
-            source
-        ));
-    }
-
-    if !inputs.ai_schema_hash.is_empty()
-        && inputs.manifest.ai_contract.tool_schema_hash != inputs.ai_schema_hash
-    {
-        decision.prot_increment = 1;
-        decision.reasons.push(
-            "Protocol incremented due to AI tool schema hash drift (tool-calling contract changed)."
-                .to_string(),
-        );
-    }
-
-    if inputs.arch_break {
-        decision.arch_increment = 1;
-        decision.reasons.push(format!(
-            "Architecture incremented due to declared data/system break: {}",
-            inputs.arch_reason.unwrap_or("manual --arch-break flag")
-        ));
-    }
-
-    let other_axes_changed =
-        decision.arch_increment > 0 || decision.feat_increment > 0 || decision.prot_increment > 0;
-
-    if inputs.bump_fix && !other_axes_changed {
-        decision.fix_increment = 1;
-        decision
-            .reasons
-            .push("Fix incremented due to explicit --fix (bug fix / minor release).".to_string());
-    } else if inputs.auto_fix && !other_axes_changed {
-        decision.fix_increment = 1;
-        decision
-            .reasons
-            .push("Fix incremented due to --auto-fix with no FEAT/PROT/ARCH drift.".to_string());
-    }
-
-    decision
 }
 
 fn build_public_api_inventory(signatures: &[ApiSignature]) -> Vec<PublicApiSnapshot> {
@@ -602,13 +500,17 @@ fn normalize_range(range: &mut ProtocolRange, current_prot: u64) {
     }
 }
 
-fn resolve_range_strategy(args: &GenerateArgs) -> RangeStrategy {
+fn resolve_range_strategy(args: &GenerateArgs, breaking: bool) -> RangeStrategy {
     if args.lock_step {
         return RangeStrategy::LockStep;
     }
 
     if let Some(window) = args.backwards_compatible {
         return RangeStrategy::BackwardsCompatible(window);
+    }
+
+    if breaking {
+        return RangeStrategy::LockStep;
     }
 
     RangeStrategy::Normalize
@@ -683,142 +585,9 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::cli::{GenerateArgs, OutputFormat};
-    use crate::mvs::crawler::{ApiSignature, CrawlReport, TagOccurrence};
     use crate::mvs::manifest::{LegacyShim, Manifest};
 
-    use super::{apply_range_strategy, derive_axis_decision, resolve_range_strategy, AxisInputs};
-
-    #[test]
-    fn increments_arch_and_prot_for_double_channel_break() {
-        let mut manifest = Manifest::default_for_context("cli");
-        manifest.evidence.feature_hash = "same-feature".to_string();
-        manifest.evidence.protocol_hash = "same-protocol".to_string();
-        manifest.evidence.public_api_hash = "old-api".to_string();
-        manifest.ai_contract.tool_schema_hash = "same-ai".to_string();
-
-        let crawl = CrawlReport {
-            feature_tags: Default::default(),
-            protocol_tags: Default::default(),
-            feature_occurrences: vec![TagOccurrence {
-                name: "manifest_generation".to_string(),
-                file: "src/commands/generator.rs".to_string(),
-            }],
-            protocol_occurrences: vec![TagOccurrence {
-                name: "cli_generate_command".to_string(),
-                file: "src/commands/generator.rs".to_string(),
-            }],
-            public_api: vec![ApiSignature {
-                file: "src/cli.rs".to_string(),
-                signature: "ts/js:function login(username:string)".to_string(),
-            }],
-            public_api_boundary_decisions: Vec::new(),
-            excluded_paths: Vec::new(),
-        };
-
-        let decision = derive_axis_decision(AxisInputs {
-            manifest: &manifest,
-            crawl: &crawl,
-            feature_hash: "same-feature",
-            protocol_hash: "same-protocol",
-            public_api_hash: "new-api",
-            ai_schema_hash: "same-ai",
-            arch_break: true,
-            arch_reason: Some("schema migration changed persistence layout"),
-            bump_fix: false,
-            auto_fix: false,
-        });
-
-        assert_eq!(decision.arch_increment, 1);
-        assert_eq!(decision.prot_increment, 1);
-        assert_eq!(decision.feat_increment, 0);
-        assert_eq!(decision.fix_increment, 0);
-        assert!(decision
-            .reasons
-            .iter()
-            .any(|reason| reason.contains("Architecture incremented")));
-        assert!(decision
-            .reasons
-            .iter()
-            .any(|reason| reason.contains("public API signature drift")));
-    }
-
-    #[test]
-    fn increments_fix_when_explicit_fix_and_no_other_drift() {
-        let mut manifest = Manifest::default_for_context("cli");
-        manifest.evidence.feature_hash = "same-feature".to_string();
-        manifest.evidence.protocol_hash = "same-protocol".to_string();
-        manifest.evidence.public_api_hash = "same-api".to_string();
-        manifest.ai_contract.tool_schema_hash = "same-ai".to_string();
-
-        let crawl = CrawlReport {
-            feature_tags: Default::default(),
-            protocol_tags: Default::default(),
-            feature_occurrences: Vec::new(),
-            protocol_occurrences: Vec::new(),
-            public_api: Vec::new(),
-            public_api_boundary_decisions: Vec::new(),
-            excluded_paths: Vec::new(),
-        };
-
-        let decision = derive_axis_decision(AxisInputs {
-            manifest: &manifest,
-            crawl: &crawl,
-            feature_hash: "same-feature",
-            protocol_hash: "same-protocol",
-            public_api_hash: "same-api",
-            ai_schema_hash: "same-ai",
-            arch_break: false,
-            arch_reason: None,
-            bump_fix: true,
-            auto_fix: false,
-        });
-
-        assert_eq!(decision.fix_increment, 1);
-        assert_eq!(decision.feat_increment, 0);
-        assert_eq!(decision.prot_increment, 0);
-        assert!(decision
-            .reasons
-            .iter()
-            .any(|reason| reason.contains("explicit --fix")));
-    }
-
-    #[test]
-    fn auto_fix_skipped_when_prot_also_changes() {
-        let mut manifest = Manifest::default_for_context("cli");
-        manifest.evidence.feature_hash = "same-feature".to_string();
-        manifest.evidence.protocol_hash = "same-protocol".to_string();
-        manifest.evidence.public_api_hash = "old-api".to_string();
-        manifest.ai_contract.tool_schema_hash = "same-ai".to_string();
-
-        let crawl = CrawlReport {
-            feature_tags: Default::default(),
-            protocol_tags: Default::default(),
-            feature_occurrences: Vec::new(),
-            protocol_occurrences: Vec::new(),
-            public_api: vec![ApiSignature {
-                file: "src/cli.rs".to_string(),
-                signature: "rust:fn run() -> i32".to_string(),
-            }],
-            public_api_boundary_decisions: Vec::new(),
-            excluded_paths: Vec::new(),
-        };
-
-        let decision = derive_axis_decision(AxisInputs {
-            manifest: &manifest,
-            crawl: &crawl,
-            feature_hash: "same-feature",
-            protocol_hash: "same-protocol",
-            public_api_hash: "new-api",
-            ai_schema_hash: "same-ai",
-            arch_break: false,
-            arch_reason: None,
-            bump_fix: true,
-            auto_fix: true,
-        });
-
-        assert_eq!(decision.prot_increment, 1);
-        assert_eq!(decision.fix_increment, 0);
-    }
+    use super::{apply_range_strategy, resolve_range_strategy};
 
     #[test]
     fn backwards_compatible_strategy_generates_shims_and_ranges() {
@@ -877,6 +646,9 @@ mod tests {
             ai_schema: None,
             arch_break: false,
             arch_reason: None,
+            prot_break: false,
+            prot_reason: None,
+            rebaseline: false,
             fix: false,
             auto_fix: false,
             lock_step: false,
@@ -897,7 +669,7 @@ mod tests {
             format: OutputFormat::Text,
         };
 
-        match resolve_range_strategy(&args) {
+        match resolve_range_strategy(&args, false) {
             super::RangeStrategy::BackwardsCompatible(window) => assert_eq!(window, 2),
             _ => panic!("unexpected strategy"),
         }

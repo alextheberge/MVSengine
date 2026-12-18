@@ -7,15 +7,15 @@
   "scan_policy": {},
   "failure_count": 1,
   "failures": [
-    "Public API signature drift detected. Added: src/api.ts|ts/js:function rotateToken(token: string): string Build must fail until PROT is incremented and manifest is regenerated."
+    "Feature incremented due to public API additions: src/api.ts|ts/js:function rotateToken(token: string): string. Run `mvs-manager generate` to record it."
   ],
   "shadow": {
-    "current_identity": "0.1.1.0-cli",
+    "current_identity": "0.1.0.0-cli",
     "current_semver": "0.1.0",
-    "would_require_feat": false,
-    "would_require_prot": true,
-    "projected_identity": "0.1.2.1-cli",
-    "projected_semver": "0.1.1"
+    "would_require_feat": true,
+    "would_require_prot": false,
+    "projected_identity": "0.2.0.0-cli",
+    "projected_semver": "0.2.0"
   },
   "evidence": {
     "feature_hash": "3a2eeb5e5415fa3675608e63ab9fa958958373ece992d6088c308011cc284ba1",

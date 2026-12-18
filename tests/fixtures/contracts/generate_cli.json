@@ -7,7 +7,7 @@
   "context": "cli",
   "dry_run": false,
   "manifest_written": true,
-  "range_strategy": "normalize",
+  "range_strategy": "lock-step",
   "scan_policy": {},
   "identity": {
     "previous": "0.0.0.0-cli",
@@ -18,10 +18,11 @@
     "fix_increment": 0
   },
   "reasons": [
-    "Feature incremented due to @mvs-feature set drift (example source: src/api.ts).",
-    "Protocol incremented due to @mvs-protocol surface drift (example source: src/api.ts).",
-    "Protocol incremented due to public API signature drift (example source: src/api.ts).",
-    "Protocol incremented due to AI tool schema hash drift (tool-calling contract changed)."
+    "Feature incremented due to @mvs-feature additions: auth_flow, offline_storage, rust_surface.",
+    "Feature incremented due to @mvs-protocol additions: auth-api-v1, rust_api, token_handshake.",
+    "Feature incremented due to public API additions: src/api.ts|ts/js:const buildSession, src/api.ts|ts/js:function login(username: string, password: string): Promise<string>, src/api.ts|ts/js:interface Session, src/lib.rs|rust:fn handshake(version: u32) -> bool, src/lib.rs|rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool, src/lib.rs|rust:struct HostAdapter.",
+    "Protocol incremented due to AI tool schema hash drift (tool-calling contract changed).",
+    "Range strategy `lock-step` applied (host/extension ranges pinned to PROT 1)."
   ],
   "evidence": {
     "feature_hash": "3a2eeb5e5415fa3675608e63ab9fa958958373ece992d6088c308011cc284ba1",

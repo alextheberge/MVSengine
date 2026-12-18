@@ -284,6 +284,19 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
         "signature": { "type": "string", "description": "Canonical language-prefixed signature, e.g. 'rust:fn run() -> i32'." }
       }
     },
+    "historyClassification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "features_added": { "type": "array", "items": { "type": "string" } },
+        "features_removed": { "type": "array", "items": { "type": "string" } },
+        "protocols_added": { "type": "array", "items": { "type": "string" } },
+        "protocols_removed": { "type": "array", "items": { "type": "string" } },
+        "public_api_added": { "type": "array", "items": { "$ref": "#/$defs/publicApiSnapshot" } },
+        "public_api_removed": { "type": "array", "items": { "$ref": "#/$defs/publicApiSnapshot" } },
+        "rebaseline": { "type": "boolean" }
+      }
+    },
     "historyEntry": {
       "type": "object",
       "required": ["mvs", "arch", "feat", "prot", "fix", "cont", "reasons", "changed_at_unix"],
@@ -299,6 +312,7 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
           "type": "array",
           "items": { "type": "string" }
         },
+        "classification": { "$ref": "#/$defs/historyClassification" },
         "changed_at_unix": { "type": "integer", "minimum": 0 }
       }
     }
