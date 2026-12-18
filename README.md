@@ -95,7 +95,7 @@ mvs-manager generate --root . --manifest mvs.json --context cli
 mvs-manager generate --root . --manifest mvs.json --context cli --fix
 ```
 
-Pin the CLI as a CI/tool dependency (GitHub Action, npm wrapper, or `install.sh`) — see [docs/INSTALL_AND_CI.md](docs/INSTALL_AND_CI.md). The stable `2.x` identity contract is in [docs/CONTRACT_2X.md](docs/CONTRACT_2X.md).
+Pin the CLI as a CI/tool dependency (GitHub Action, npm wrapper, or `install.sh`) — see [docs/INSTALL_AND_CI.md](docs/INSTALL_AND_CI.md). The schema v2 identity contract is in [docs/CONTRACT_2X.md](docs/CONTRACT_2X.md). Schema v3 publication rules are in [docs/CONTRACT_3X.md](docs/CONTRACT_3X.md).
 
 Or keep it running as a maintenance loop while you work:
 
@@ -302,7 +302,7 @@ mvs-manager self-update
 
 `watch` is the maintenance-oriented workflow: it repeatedly runs `lint`, can auto-run `generate` when drift is found via `--remediate`, skips unchanged cycles by default, and supports `--once` for scheduler-friendly single-pass runs.
 
-The stable `2.x` manifest and command-output contract is documented in [docs/CONTRACT_2X.md](docs/CONTRACT_2X.md) (identity) with command JSON continuity from [docs/CONTRACT_1X.md](docs/CONTRACT_1X.md). Checked-in golden fixtures under `tests/fixtures/contracts/` back that contract so output and canonical evidence changes stay deliberate.
+The schema v2 manifest and command-output contract is documented in [docs/CONTRACT_2X.md](docs/CONTRACT_2X.md) (identity) with command JSON continuity from [docs/CONTRACT_1X.md](docs/CONTRACT_1X.md). Schema v3 publication rules are in [docs/CONTRACT_3X.md](docs/CONTRACT_3X.md). Checked-in golden fixtures under `tests/fixtures/contracts/` back that contract so output and canonical evidence changes stay deliberate.
 
 ## Semantic Evidence Snapshots
 

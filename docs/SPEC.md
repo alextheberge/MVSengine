@@ -52,6 +52,10 @@ not the API bumps `ARCH` only; a change that breaks the API but not stored
 data bumps `PROT` only. A change breaking both bumps both. This is the core
 property SemVer cannot express with a single `MAJOR`.
 
+An `ARCH` increment does not reset `FEAT` or `PROT`. Those coordinates keep
+their values. How a conforming tool publishes the SemVer projection when a
+counter moves is specified in §8.
+
 ## 3. Compatibility ranges
 
 A dependency on an MVS-versioned artifact is expressed as independent
@@ -122,6 +126,29 @@ between two manifest snapshots). It does require that:
 (`mvs-core`), public-API/protocol-surface extraction for 14+ languages
 (`mvs-crawler`), the CLI and lint/migrate/report workflow (`mvs-manager`),
 and WASM/CLI embeddings of the version-scheme translation logic. See
-[CONTRACT_2X.md](CONTRACT_2X.md) for exactly what its manifest and
-machine-readable command output guarantee, and [migrations/](migrations/)
-for moving an existing SemVer/CalVer/etc. project onto MVS identities.
+[CONTRACT_2X.md](CONTRACT_2X.md) for the schema v2 manifest and command
+contract, [CONTRACT_3X.md](CONTRACT_3X.md) for the schema v3 publication
+algebra, and [migrations/](migrations/) for moving an existing
+SemVer/CalVer/etc. project onto MVS identities.
+
+## 8. Publication monotonicity
+
+A conforming implementation that projects an MVS identity onto SemVer as
+`ARCH.FEAT.FIX` keeps that published triple monotonic.
+
+- `ARCH`, `FEAT`, and `PROT` do not decrease, and an `ARCH` increment does
+  not reset `FEAT` or `PROT` (§2.2).
+- When `ARCH` or `FEAT` increments, `FIX` becomes 0. The published major or
+  minor has already moved.
+- When `PROT` increments and neither `ARCH` nor `FEAT` increments, `FIX`
+  increases by 1 and is not reset first. `PROT` stays out of the published
+  triple. The patch step exists so a registry can accept a new artifact.
+- A release that changes any counter produces a strictly newer
+  `ARCH.FEAT.FIX` under SemVer precedence.
+- A schema or evidence migration that changes no counter leaves
+  `ARCH.FEAT.FIX` equal.
+
+Identities already recorded under an earlier coupling stay valid records.
+They are not rewritten to satisfy this section. The reference
+implementation's schema v2 coupling is in [CONTRACT_2X.md](CONTRACT_2X.md).
+The schema v3 coupling is in [CONTRACT_3X.md](CONTRACT_3X.md).

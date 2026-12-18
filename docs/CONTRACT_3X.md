@@ -1,0 +1,95 @@
+# 3.x Public Contract
+
+This document defines schema `https://mvs.dev/schema/v3`.
+
+[CONTRACT_2X.md](CONTRACT_2X.md) remains the contract for schema v2 manifests and for the publication rules those manifests were generated under. v3 does not rewrite an identity that was already recorded. A v2 file loads with its counters and history intact. The next `generate` writes schema v3 and applies the rules below from that point forward.
+
+The manifest field set is unchanged in this generation. v3 is a publication-rule change, not a new identity shape.
+
+## What this generation implements
+
+- Loading schema v1, v2, and v3.
+- On load, a v1 manifest (schema `https://mvs.dev/schema/v1`, or a three-part `ARCH.FEAT.PROT-CONT` identity) still migrates in memory to v2: `fix = prot`, four-part identity string. The file is not rewritten until a command writes it.
+- Schema v2 loads as v2. Schema v3 loads as v3. Loading a v3 manifest does not downgrade it to v2.
+- `generate` writes schema v3, including when no axis moved. `init` and `migrate` stamp schema v3 on a manifest they create.
+- A `generate` that moves no axis leaves `identity.mvs` and `history` unchanged. The schema stamp may change from v2 to v3.
+- The publication algebra in the next section.
+- `check-manifest` accepts schema v2 and schema v3. Any other `$schema` is a warning.
+- `mvs-manager schema` emits the v3 JSON Schema. The document shape matches v2. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`.
+
+Dogfood `mvs.json` in this repository stays on schema v2 and identity `2.6.6.1-cli` until a `generate` is run against it. That is the evidence migration: schema becomes v3, the identity string stays.
+
+## Publication algebra
+
+`generate` still decides *which* increments to request the way v2 did: a feature-tag hash change requests `FEAT + 1`, and a protocol-tag, public-API, or AI-schema hash change requests `PROT + 1`. Classification of additions versus removals is a later change, specified below and not implemented yet.
+
+Given requested increments `arch_increment`, `feat_increment`, `prot_increment`, and `fix_increment`, all non-negative integers, the counters move as follows. `ARCH`, `FEAT`, and `PROT` are never reset.
+
+| Condition | `ARCH` | `FEAT` | `PROT` | `FIX` |
+|---|---|---|---|---|
+| `arch_increment > 0` | `+= arch_increment` | unchanged by the arch increment | unchanged by the arch increment | set to `0` |
+| `feat_increment > 0` | unchanged | `+= feat_increment` | unchanged by the feat increment | set to `0` |
+| `prot_increment > 0` and neither arch nor feat incremented | unchanged | unchanged | `+= prot_increment` | `+= 1` |
+| `prot_increment > 0` together with arch or feat | unchanged by this row | unchanged by this row | `+= prot_increment` | already `0` from the arch or feat row |
+| only `fix_increment > 0` | unchanged | unchanged | unchanged | `+= fix_increment` |
+| every increment is `0` | unchanged | unchanged | unchanged | unchanged |
+
+`FIX` is set to `0` when `ARCH` or `FEAT` increased, because the published major or minor already moved. A `PROT` increase on its own adds 1 to `FIX` and does not zero `FIX` first. An explicit fix increment is applied only when no other increment was requested. Callers already suppress `--fix` in that case. The function keeps the same guard.
+
+### Invariants
+
+1. `ARCH`, `FEAT`, and `PROT` after the call are each greater than or equal to their values before the call.
+2. When any requested increment is non-zero, the published triple `ARCH.FEAT.FIX` is strictly newer in SemVer precedence than the triple before the call.
+3. When every requested increment is zero, `ARCH.FEAT.FIX` is unchanged.
+
+Worked results:
+
+| Start | Event | Identity after | Published |
+|---|---|---|---|
+| `2.6.6.1-cli` | `PROT + 1` only | `2.6.7.2-cli` | `2.6.1` → `2.6.2` |
+| `1.10.4.7-cli` | `PROT + 1` only | `1.10.5.8-cli` | `1.10.7` → `1.10.8` |
+| `1.10.4.7-cli` | `FEAT + 1` only | `1.11.4.0-cli` | `1.10.7` → `1.11.0` |
+| `1.10.4.7-cli` | `ARCH + 1` only | `2.10.4.0-cli` | `1.10.7` → `2.10.0` |
+| `1.10.4.7-cli` | `ARCH + 1` and `PROT + 1` | `2.10.5.0-cli` | `1.10.7` → `2.10.0` |
+| `0.0.0.0-cli` | `FEAT + 1` and `PROT + 1` | `0.1.1.0-cli` | `0.0.0` → `0.1.0` |
+| `2.6.6.1-cli` | schema stamp only | `2.6.6.1-cli` | `2.6.1` unchanged |
+
+The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is withdrawn. Under that rule, `2.6.6.1` published `2.6.1` again after a protocol-only bump, and `1.10.4.7` published `1.10.1`, which sorts as older. The v2 rule that an architecture bump zeros `FEAT` and `PROT` is also withdrawn. This repository’s own history entry from `0.3.7.7-cli` to `1.3.7.7-cli` already kept `FEAT` and `PROT` across an architecture bump.
+
+`PROT` stays out of the registry triple. The patch step exists so a new artifact can be published. It does not tell a SemVer solver that callers broke.
+
+## Classification, specified and not yet implemented
+
+Until the follow-on change lands, hash inequality is still the bump trigger, and a pure addition still requests `PROT + 1`. The intended classification, so later work does not renegotiate it:
+
+| Diff | Axes | Ranges |
+|---|---|---|
+| Public symbols added, none removed or changed | `FEAT + 1`. `PROT` unchanged | Widen `max_prot` up to the current `PROT`. Floor stays |
+| Symbol removed, or same symbol with a different signature | `PROT + 1`, and `FIX + 1` when `FEAT` did not move | Floor becomes the new `PROT` unless `--backwards-compatible N` |
+| Same symbol and signature, file path changed | No axis | Unchanged. Until symbol identity exists, a move is a removal plus an addition and raises `PROT` |
+| `@mvs-feature` name added | `FEAT + 1` | Unchanged |
+| `@mvs-feature` or `@mvs-protocol` name removed | `PROT + 1` | Floor raises |
+| New `@mvs-protocol` name, signatures compatible | `FEAT + 1` | Unchanged. An unseen break is `--prot-break` |
+| AI schema hash changed, schema not yet parsed | `PROT + 1` | Floor raises |
+| `scan_policy` explains the whole diff | No axis. History reason: rebaseline | Unchanged |
+| Data-contract inventory changed | Lint fails. `ARCH` moves only with `--arch-break` | `ARCH` is not inferred from a hash |
+
+Later evidence fields (`symbol_id`, `policy_hash`, `data_contract_inventory`, a `requires` list, history classification) are additive and absent from this generation. Empty or missing values mean “legacy row”, compared by file plus signature.
+
+## Golden fixtures this generation changes
+
+These fixtures embed a `generate` result. From `0.0.0.0-cli`, a combined `FEAT` and `PROT` increment now ends at `0.1.1.0-cli` (`fix = 0`) rather than `0.1.1.1-cli` (`fix = 1`).
+
+- `tests/fixtures/contracts/generate_cli.json` — `identity.current`
+- `tests/fixtures/contracts/generate_boundary_debug.json` — `identity.current`
+- `tests/fixtures/contracts/generator_manifest_cli.json` — `$schema`, identity, history entry
+- `tests/fixtures/contracts/lint_advisory_drift.json` — `current_identity` follows that generate. The following protocol-only projection moves the published patch (`0.1.1.0` → `0.1.2.1`, published `0.1.0` → `0.1.1`)
+- `tests/fixtures/contracts/migrate_plan.json` — `$schema` of the proposed manifest, because newly created manifests are stamped v3
+
+These stay put:
+
+- `tests/fixtures/contracts/report_manifest_diff.json` — the v1 load migration still sets `fix = prot`, so a three-part `0.1.1-cli` still becomes `0.1.1.1-cli`
+- `tests/fixtures/contracts/semver_all_targets.json` — reads the dogfood manifest, which stays `2.6.6.1-cli`
+- Dogfood `mvs.json` — identity and schema stay until a real `generate`
+
+`tests/integration_cli.rs` asserts the rewritten legacy manifest identity. That assertion moves from `0.1.1.1-cli` / `fix = 1` to `0.1.1.0-cli` / `fix = 0` with the fixture updates.
