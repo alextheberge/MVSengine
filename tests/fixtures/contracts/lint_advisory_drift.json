@@ -10,8 +10,8 @@
     "Public API signature drift detected. Added: src/api.ts|ts/js:function rotateToken(token: string): string Build must fail until PROT is incremented and manifest is regenerated."
   ],
   "shadow": {
-    "current_identity": "0.1.1.1-cli",
-    "current_semver": "0.1.1",
+    "current_identity": "0.1.1.0-cli",
+    "current_semver": "0.1.0",
     "would_require_feat": false,
     "would_require_prot": true,
     "projected_identity": "0.1.2.1-cli",

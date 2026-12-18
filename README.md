@@ -95,7 +95,7 @@ mvs-manager generate --root . --manifest mvs.json --context cli
 mvs-manager generate --root . --manifest mvs.json --context cli --fix
 ```
 
-Pin the CLI as a CI/tool dependency (GitHub Action, npm wrapper, or `install.sh`) — see [docs/INSTALL_AND_CI.md](docs/INSTALL_AND_CI.md). The stable `2.x` identity contract is in [docs/CONTRACT_2X.md](docs/CONTRACT_2X.md).
+Pin the CLI as a CI/tool dependency (GitHub Action, npm wrapper, or `install.sh`) — see [docs/INSTALL_AND_CI.md](docs/INSTALL_AND_CI.md). The schema v2 identity contract is in [docs/CONTRACT_2X.md](docs/CONTRACT_2X.md). Schema v3 publication rules are in [docs/CONTRACT_3X.md](docs/CONTRACT_3X.md).
 
 Or keep it running as a maintenance loop while you work:
 
@@ -196,7 +196,7 @@ A team can run MVS **alongside** its existing release process before deciding to
 mvs-manager lint --advisory --root . --manifest mvs.json
 ```
 
-Shadow mode runs the exact same drift checks as `lint`, but **always exits 0** and reports what MVS would require instead of failing the build: `status` is `advisory_clean` or `advisory_drift`, and a `shadow` object gives the projected identity (`MVS would require 2.5.0.1-cli, currently 2.4.4.1-cli`) alongside the current one. Because PROT never appears in the SemVer projection, this is often the clearest way to show a team a protocol break their existing process would publish invisibly.
+Shadow mode runs the exact same drift checks as `lint`, but **always exits 0** and reports what MVS would require instead of failing the build: `status` is `advisory_clean` or `advisory_drift`, and a `shadow` object gives the projected identity (`MVS would require 2.4.5.2-cli, currently 2.4.4.1-cli`) alongside the current one. PROT stays out of the SemVer projection. A protocol-only change still publishes a newer patch, and the shadow identity is where the protocol coordinate is visible.
 
 - **GitHub**: `.github/actions/mvs-action` with `mode: shadow` posts (and keeps updated) a single PR comment with the shadow summary and, when the base branch's manifest is reachable, the axis diff between base and head. See [docs/INSTALL_AND_CI.md](docs/INSTALL_AND_CI.md).
 - **GitLab CI / CircleCI / Azure Pipelines / Buildkite**: ready-made snippets in [docs/INSTALL_AND_CI.md](docs/INSTALL_AND_CI.md).
@@ -302,7 +302,7 @@ mvs-manager self-update
 
 `watch` is the maintenance-oriented workflow: it repeatedly runs `lint`, can auto-run `generate` when drift is found via `--remediate`, skips unchanged cycles by default, and supports `--once` for scheduler-friendly single-pass runs.
 
-The stable `2.x` manifest and command-output contract is documented in [docs/CONTRACT_2X.md](docs/CONTRACT_2X.md) (identity) with command JSON continuity from [docs/CONTRACT_1X.md](docs/CONTRACT_1X.md). Checked-in golden fixtures under `tests/fixtures/contracts/` back that contract so output and canonical evidence changes stay deliberate.
+The schema v2 manifest and command-output contract is documented in [docs/CONTRACT_2X.md](docs/CONTRACT_2X.md) (identity) with command JSON continuity from [docs/CONTRACT_1X.md](docs/CONTRACT_1X.md). Schema v3 publication rules are in [docs/CONTRACT_3X.md](docs/CONTRACT_3X.md). Checked-in golden fixtures under `tests/fixtures/contracts/` back that contract so output and canonical evidence changes stay deliberate.
 
 ## Semantic Evidence Snapshots
 

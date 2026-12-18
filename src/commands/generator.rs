@@ -92,7 +92,7 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
         decision.fix_increment,
     );
     manifest.identity.cont = context.to_string();
-    manifest.schema = crate::mvs::manifest::SCHEMA_V2.to_string();
+    manifest.schema = crate::mvs::manifest::SCHEMA_V3.to_string();
     manifest.sync_identity_string();
 
     manifest.evidence.feature_hash = feature_hash;

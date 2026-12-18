@@ -111,13 +111,13 @@ Runs the identical checks, but **always exits `0`** — status is `advisory_clea
     "current_semver": "2.4.1",
     "would_require_feat": false,
     "would_require_prot": true,
-    "projected_identity": "2.5.5.1-cli",
-    "projected_semver": "2.4.1"
+    "projected_identity": "2.4.5.2-cli",
+    "projected_semver": "2.4.2"
   }
 }
 ```
 
-Note `projected_semver` can equal `current_semver` even when `would_require_prot` is true — PROT isn't part of the `arch.feat.fix` projection package managers see, which is exactly the gap shadow mode exists to surface. `--explain` and GitHub Actions annotations (`::notice`/`::warning`, never `::error`) both understand advisory status. `--advisory` conflicts with `--remediate` (advisory mode never has anything to remediate, since it never fails).
+A protocol-only drift increments `PROT` and advances `FIX` by 1, so the published triple moves (`2.4.1` → `2.4.2`) even though `PROT` itself is not a SemVer component. `--explain` and GitHub Actions annotations (`::notice`/`::warning`, never `::error`) both understand advisory status. `--advisory` conflicts with `--remediate` (advisory mode never has anything to remediate, since it never fails).
 
 ## 2b) Run periodic maintenance
 

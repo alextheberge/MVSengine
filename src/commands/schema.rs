@@ -4,7 +4,7 @@ use crate::cli::{SchemaArgs, EXIT_OUTPUT_ERROR, EXIT_SUCCESS};
 /// @mvs-feature("manifest_schema_output")
 /// @mvs-protocol("cli_schema_command")
 pub fn run(args: SchemaArgs) -> i32 {
-    let schema = MVS_JSON_SCHEMA_V2;
+    let schema = MVS_JSON_SCHEMA_V3;
 
     match args.output {
         None => {
@@ -27,12 +27,14 @@ pub fn run(args: SchemaArgs) -> i32 {
     }
 }
 
-/// Canonical JSON Schema for mvs.json (schema version 2).
+/// Canonical JSON Schema for mvs.json (schema version 3).
 ///
-/// Four-axis identity: ARCH.FEAT.PROT.FIX-CONT. Keep in sync with `Manifest`.
-pub const MVS_JSON_SCHEMA_V2: &str = r##"{
+/// Four-axis identity: ARCH.FEAT.PROT.FIX-CONT. The document shape matches
+/// schema v2. Publication rules are the part that changed. Keep in sync with
+/// `Manifest`.
+pub const MVS_JSON_SCHEMA_V3: &str = r##"{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://mvs.dev/schema/v2",
+  "$id": "https://mvs.dev/schema/v3",
   "title": "MVS Manifest",
   "description": "Multidimensional versioning manifest (mvs.json).  Tracks ARCH.FEAT.PROT.FIX-CONT version axes, public API evidence, host/extension compatibility ranges, and AI contract metadata. Package SemVer projects to ARCH.FEAT.FIX.",
   "type": "object",
@@ -41,8 +43,8 @@ pub const MVS_JSON_SCHEMA_V2: &str = r##"{
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "Must be 'https://mvs.dev/schema/v2'.",
-      "const": "https://mvs.dev/schema/v2"
+      "description": "Must be 'https://mvs.dev/schema/v3'.",
+      "const": "https://mvs.dev/schema/v3"
     },
     "identity": {
       "type": "object",
