@@ -17,6 +17,10 @@ The primary supported install path today is **GitHub Releases** plus [`scripts/i
 | **winget** ([`packaging/winget/`](../packaging/winget)) | Built into Windows 11 | Template only (3-file manifest format), same caveats as Homebrew above; needs `winget validate` against a real release before submission. |
 | **WASM / browser** ([`crates/mvs-wasm`](../crates/mvs-wasm)) | Runs the version-scheme translator client-side, no install at all | Only exposes `convert-version`'s logic today (not the full CLI: no filesystem/crawler access in-browser); see the [interactive playground](#interactive-playground) below. |
 
+## Shipping `mvs.json` with a library
+
+`mvs-manager check` reads an upstream manifest from a local path. It does not fetch a registry. A library that wants consumers to check `ARCH` and `PROT` has to put `mvs.json` inside the published crate, npm package, or Python distribution. The path rules are in [USAGE.md](USAGE.md#10-check-upstream-manifests).
+
 ## Recommendation
 
 1. Keep **GitHub Releases** as the canonical distribution and signing/checksum story (`make release-verify` in the Makefile).

@@ -294,6 +294,7 @@ mvs-manager suggest-decorators --root .
 mvs-manager suggest-decorators --root . --write
 mvs-manager lint --root . --manifest mvs.json --advisory
 mvs-manager range --manifest mvs.json --host --for npm,cargo,pip,maven
+mvs-manager check --root . --manifest mvs.json
 mvs-manager self-update --check
 mvs-manager self-update
 ```

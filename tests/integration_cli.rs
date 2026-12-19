@@ -4520,3 +4520,126 @@ fn semver_json_matches_golden_contract_fixture() {
     normalize_contract_output(&mut payload);
     assert_eq!(payload, load_contract_json("semver_all_targets.json"));
 }
+
+fn write_check_manifest(path: &Path, arch: u64, prot: u64, requires_json: &str) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("failed to create manifest directory");
+    }
+    let body = format!(
+        r#"{{
+  "$schema": "https://mvs.dev/schema/v3",
+  "identity": {{
+    "mvs": "{arch}.0.{prot}.0-lib",
+    "arch": {arch},
+    "feat": 0,
+    "prot": {prot},
+    "fix": 0,
+    "cont": "lib"
+  }}{requires_json}
+}}
+"#
+    );
+    fs::write(path, body).expect("failed to write check manifest");
+}
+
+#[test]
+fn check_fails_when_upstream_prot_is_below_min_prot() {
+    let temp = TempWorkspace::new();
+    let root = temp.path();
+    write_check_manifest(&root.join("vendor/upstream/mvs.json"), 1, 2, "");
+    write_check_manifest(
+        &root.join("mvs.json"),
+        0,
+        0,
+        r#",
+  "requires": [
+    { "name": "upstream", "path": "vendor/upstream", "arch": 1, "min_prot": 3 }
+  ]"#,
+    );
+
+    binary_cmd()
+        .args([
+            "check",
+            "--root",
+            root.to_str().expect("non-utf8 path"),
+            "--manifest",
+            root.join("mvs.json").to_str().expect("non-utf8 path"),
+        ])
+        .assert()
+        .code(30)
+        .stdout(contains("PROT >= 3"));
+}
+
+#[test]
+fn check_fails_closed_when_the_upstream_manifest_is_missing() {
+    let temp = TempWorkspace::new();
+    let root = temp.path();
+    write_check_manifest(
+        &root.join("mvs.json"),
+        0,
+        0,
+        r#",
+  "requires": [
+    { "name": "upstream", "path": "vendor/missing", "arch": 1, "min_prot": 0 }
+  ]"#,
+    );
+
+    binary_cmd()
+        .args([
+            "check",
+            "--root",
+            root.to_str().expect("non-utf8 path"),
+            "--manifest",
+            root.join("mvs.json").to_str().expect("non-utf8 path"),
+        ])
+        .assert()
+        .code(40)
+        .stdout(contains("missing"));
+}
+
+#[test]
+fn check_accepts_a_directory_package_and_an_open_upper_bound() {
+    let temp = TempWorkspace::new();
+    let root = temp.path();
+    write_check_manifest(&root.join("vendor/upstream/mvs.json"), 1, 4, "");
+    write_check_manifest(
+        &root.join("mvs.json"),
+        0,
+        0,
+        r#",
+  "requires": [
+    { "name": "upstream", "path": "vendor/upstream", "arch": 1, "min_prot": 3 }
+  ]"#,
+    );
+
+    binary_cmd()
+        .args([
+            "check",
+            "--root",
+            root.to_str().expect("non-utf8 path"),
+            "--manifest",
+            root.join("mvs.json").to_str().expect("non-utf8 path"),
+        ])
+        .assert()
+        .success()
+        .stdout(contains("1 requirement"));
+}
+
+#[test]
+fn check_succeeds_when_requires_is_empty() {
+    let temp = TempWorkspace::new();
+    let root = temp.path();
+    write_check_manifest(&root.join("mvs.json"), 0, 0, "");
+
+    binary_cmd()
+        .args([
+            "check",
+            "--root",
+            root.to_str().expect("non-utf8 path"),
+            "--manifest",
+            root.join("mvs.json").to_str().expect("non-utf8 path"),
+        ])
+        .assert()
+        .success()
+        .stdout(contains("no requirements"));
+}

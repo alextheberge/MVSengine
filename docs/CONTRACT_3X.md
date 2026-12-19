@@ -4,7 +4,7 @@ This document defines schema `https://mvs.dev/schema/v3`.
 
 [CONTRACT_2X.md](CONTRACT_2X.md) remains the contract for schema v2 manifests and for the publication rules those manifests were generated under. v3 does not rewrite an identity that was already recorded. A v2 file loads with its counters and history intact. The next `generate` writes schema v3 and applies the rules below from that point forward.
 
-v3 is a publication-rule change. The identity shape stays `ARCH.FEAT.PROT.FIX-CONT`. Evidence may also record `policy_hash` and `applied_policy`, the scan policy that produced the last generate.
+v3 is a publication-rule change. The identity shape stays `ARCH.FEAT.PROT.FIX-CONT`. Evidence may also record `policy_hash` and `applied_policy`, the scan policy that produced the last generate. A manifest may also list `requires`, the upstream packages `check` reads.
 
 ## What this generation implements
 
@@ -15,7 +15,8 @@ v3 is a publication-rule change. The identity shape stays `ARCH.FEAT.PROT.FIX-CO
 - A `generate` that moves no axis leaves `identity.mvs` and `history` unchanged. The schema stamp may change from v2 to v3.
 - The publication algebra in the next section.
 - `check-manifest` accepts schema v2 and schema v3. Any other `$schema` is a warning.
-- `mvs-manager schema` emits the v3 JSON Schema. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`. Evidence accepts `policy_hash` and `applied_policy`.
+- `mvs-manager schema` emits the v3 JSON Schema. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`. Evidence accepts `policy_hash` and `applied_policy`. The manifest accepts `requires`.
+- `check` reads each `requires` entry from a local path. A directory is read as `mvs.json` inside it. A missing or unreadable upstream manifest fails closed. An `ARCH` mismatch, a `PROT` below `min_prot`, or a `PROT` above `max_prot` fails. Omitted `max_prot` means no upper bound. Empty `requires` succeeds. `check` does not fetch a registry.
 
 Dogfood `mvs.json` in this repository stays on schema v2 and identity `2.6.6.1-cli` until a `generate` is run against it. That is the evidence migration: schema becomes v3, the identity string stays.
 
@@ -79,7 +80,9 @@ The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is with
 
 `evidence.policy_hash` is the hash of the scan policy that produced the evidence. `evidence.applied_policy` is that policy. When the hash changes and every public API addition or removal is a symbol the new excludes, roots, or includes dropped or restored, `generate` records a rebaseline and leaves the counters alone. A feature-tag or protocol-tag change, a signature change, or a removal the new policy would still include is not attributed to the policy. `--rebaseline` remains the manual override. A legacy manifest with no `policy_hash` does not auto-rebaseline.
 
-Data-contract inventory, a `requires` list, and a parsed AI schema are not in this change. History classification is written when a generate records a diff. An empty classification is omitted.
+`requires` is a list of `{ name, path, arch, min_prot, max_prot? }`. `path` is a local file or directory. Relative paths resolve from the check root. A URL is rejected. `range` remains the bridge for a consumer that only has a SemVer solver.
+
+Data-contract inventory and a parsed AI schema are not in this change. History classification is written when a generate records a diff. An empty classification is omitted.
 
 ## Golden fixtures
 

@@ -359,7 +359,31 @@ Native syntax per `--for` value:
 
 Fails with exit `85` if no recorded version has PROT in range, if the manifest has no history to search, or if an unknown `--for` ecosystem is given.
 
-## 10) Print the SemVer projection
+## 10) Check upstream manifests
+
+`range` stays the bridge for a consumer that only has a SemVer solver. When the upstream package ships `mvs.json`, record the dependency and check the manifest:
+
+```json
+"requires": [
+  { "name": "upstream", "path": "vendor/upstream", "arch": 1, "min_prot": 3 }
+]
+```
+
+```bash
+mvs-manager check --root . --manifest mvs.json
+```
+
+`path` may be the upstream `mvs.json` or the directory that contains it. Relative paths resolve from `--root`. `arch` must match. `prot` must be at least `min_prot`. `max_prot` is an inclusive upper bound; omit it for no upper bound. An empty `requires` list succeeds.
+
+A missing or unreadable upstream manifest fails closed with exit `40`. An `ARCH` or `PROT` mismatch exits `30`. `check` reads local files only. It does not query a registry.
+
+Ship `mvs.json` inside the published artifact so a consumer can point `path` at the installed package:
+
+- Cargo: keep `mvs.json` in the crate root. A path dependency points `requires[].path` at that crate directory. Do not exclude the file from the packaged crate.
+- npm: list `mvs.json` in `package.json` `files` so it is inside the published package. Point `path` at `node_modules/<name>`.
+- Python: include `mvs.json` as package data in the sdist and the wheel. Point `path` at the installed directory that contains the manifest.
+
+## 11) Print the SemVer projection
 
 `semver` renders the manifest's identity as the version string a given consumer expects. The core is always `ARCH.FEAT.FIX` (see [SPEC.md](SPEC.md) §4); the command adds the prerelease/build-metadata and per-ecosystem syntax that registries, git tags, and image tags each need:
 
@@ -531,8 +555,8 @@ See [docs/INSTALL_AND_CI.md](INSTALL_AND_CI.md) for GitHub Actions examples, pin
 - `10`: `generate` execution failure
 - `20`: `lint` detected drift (never returned by `lint --advisory`, which always exits `0`)
 - `21`: `lint` execution failure
-- `30`: `validate` incompatibility
-- `40`: manifest read/parse/write/validation failure
+- `30`: `validate` incompatibility, or `check` found an upstream `ARCH` or `PROT` outside the required window
+- `40`: manifest read/parse/write/validation failure, or `check` could not read an upstream manifest
 - `70`: output rendering failure
 - `80`: `sync --check` found version files out of sync with the manifest projection
 - `81`: `sync` failed to read or write a version file
