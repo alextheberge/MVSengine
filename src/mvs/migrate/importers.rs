@@ -106,7 +106,7 @@ fn import_bumpversion_cfg(root: &Path) -> Option<Vec<String>> {
 /// field naming a file that carries the version.
 fn import_tbump_toml(root: &Path) -> Option<Vec<String>> {
     let content = fs::read_to_string(root.join("tbump.toml")).ok()?;
-    let parsed: toml::Value = content.parse().ok()?;
+    let parsed: toml::Value = toml::from_str(&content).ok()?;
 
     let files = parsed.get("file")?.as_array()?;
     let paths = files

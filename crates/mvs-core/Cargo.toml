@@ -8,7 +8,7 @@ description = "Pure domain logic for MVS (ARCH.FEAT.PROT.FIX-CONT) multidimensio
 
 [dependencies]
 anyhow = "1.0"
-regex = "1.12"
+regex = "1.13"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sha2 = "0.10"
+sha2 = "0.11"

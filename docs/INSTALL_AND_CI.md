@@ -22,7 +22,7 @@ jobs:
   mvs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: alextheberge/MVSengine/.github/actions/setup-mvs@v2.0.0
         with:
           version: v2.0.0
@@ -45,7 +45,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: alextheberge/MVSengine/.github/actions/mvs-action@v2.0.0
         with:
           mode: shadow
@@ -98,7 +98,7 @@ jobs:
   mvs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install mvs-manager
         run: |
           curl -fsSL https://raw.githubusercontent.com/alextheberge/MVSengine/master/scripts/install.sh | bash

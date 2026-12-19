@@ -33,8 +33,9 @@ they're done because related work landed:
   thin-FFI-boundary work `crates/mvs-wasm/src/lib.rs`'s
   `convert_version_inner` split already demonstrates.
 - **6 more language crawlers**: Elixir, Scala, C/C++, Zig, Haskell, OCaml —
-  not started. Also recheck the Dart tree-sitter ABI (noted as blocked in
-  the README).
+  not started. Dart still uses regex extraction; `tree-sitter-dart` 0.3.0
+  loads on the current `tree-sitter` 0.27 runtime, but a parser-backed
+  adapter is not implemented yet.
 - **Non-code protocol surfaces**: OpenAPI, GraphQL SDL, `.proto`, JSON
   Schema, Avro aren't crawled as public-API/protocol inventory yet.
 - **`mvs.dev` hosting.** `mvs.json`'s `$schema` points at
