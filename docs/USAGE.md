@@ -50,7 +50,7 @@ mvs-manager generate --root . --manifest mvs.json --context cli --arch-break --a
 mvs-manager generate --root . --manifest mvs.json --context cli --prot-break --prot-reason "webhook payload removed a field"
 ```
 
-`--rebaseline` records the crawled diff and refreshes evidence without an inferred axis increment. An explicit `--arch-break` or `--prot-break` on the same command still applies.
+`--rebaseline` records the crawled diff and refreshes evidence without an inferred axis increment. An explicit `--arch-break` or `--prot-break` on the same command still applies. When `evidence.policy_hash` is already recorded, tightening or loosening `public_api_excludes`, roots, or includes is a rebaseline on its own if that policy change explains the whole public API diff.
 
 Use `--fix` for bug-fix / minor releases when evidence did not drift:
 

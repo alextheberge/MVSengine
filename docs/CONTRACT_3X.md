@@ -4,7 +4,7 @@ This document defines schema `https://mvs.dev/schema/v3`.
 
 [CONTRACT_2X.md](CONTRACT_2X.md) remains the contract for schema v2 manifests and for the publication rules those manifests were generated under. v3 does not rewrite an identity that was already recorded. A v2 file loads with its counters and history intact. The next `generate` writes schema v3 and applies the rules below from that point forward.
 
-The manifest field set is unchanged in this generation. v3 is a publication-rule change, not a new identity shape.
+v3 is a publication-rule change. The identity shape stays `ARCH.FEAT.PROT.FIX-CONT`. Evidence may also record `policy_hash` and `applied_policy`, the scan policy that produced the last generate.
 
 ## What this generation implements
 
@@ -15,13 +15,13 @@ The manifest field set is unchanged in this generation. v3 is a publication-rule
 - A `generate` that moves no axis leaves `identity.mvs` and `history` unchanged. The schema stamp may change from v2 to v3.
 - The publication algebra in the next section.
 - `check-manifest` accepts schema v2 and schema v3. Any other `$schema` is a warning.
-- `mvs-manager schema` emits the v3 JSON Schema. The document shape matches v2. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`.
+- `mvs-manager schema` emits the v3 JSON Schema. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`. Evidence accepts `policy_hash` and `applied_policy`.
 
 Dogfood `mvs.json` in this repository stays on schema v2 and identity `2.6.6.1-cli` until a `generate` is run against it. That is the evidence migration: schema becomes v3, the identity string stays.
 
 ## Publication algebra
 
-`generate` still decides *which* increments to request the way v2 did: a feature-tag hash change requests `FEAT + 1`, and a protocol-tag, public-API, or AI-schema hash change requests `PROT + 1`. Classification of additions versus removals is a later change, specified below and not implemented yet.
+`generate` and `lint` decide which increments to request from the classified inventory diff, not from hash inequality. The classification section below is the rule.
 
 Given requested increments `arch_increment`, `feat_increment`, `prot_increment`, and `fix_increment`, all non-negative integers, the counters move as follows. `ARCH`, `FEAT`, and `PROT` are never reset.
 
@@ -73,9 +73,13 @@ The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is with
 | `@mvs-feature` or `@mvs-protocol` name removed | `PROT + 1` | Floor raises |
 | New `@mvs-protocol` name, signatures compatible | `FEAT + 1` | Unchanged. An unseen break is `--prot-break` |
 | AI schema hash changed, schema not yet parsed | `PROT + 1` | Floor raises |
-| `--rebaseline` | No inferred axis. History reason: rebaseline. The diff is still stored | Unchanged |
+| `--rebaseline`, or a policy delta that explains the whole public API diff | No inferred axis. History reason: rebaseline. The diff is still stored | Unchanged |
 
-`symbol_id` is derived from the signature. The file path is metadata, so a move does not change `PROT`. A legacy row with an empty `symbol_id` is paired by deriving the id from its stored signature; when every old signature still pairs, generate does not bump. The public API hash stays `file|signature`. Automatic policy attribution, data-contract inventory, a `requires` list, and a parsed AI schema are not in this change. History classification is written when a generate records a diff. An empty classification is omitted.
+`symbol_id` is derived from the signature. The file path is metadata, so a move does not change `PROT`. A legacy row with an empty `symbol_id` is paired by deriving the id from its stored signature; when every old signature still pairs, generate does not bump. The public API hash stays `file|signature`.
+
+`evidence.policy_hash` is the hash of the scan policy that produced the evidence. `evidence.applied_policy` is that policy. When the hash changes and every public API addition or removal is a symbol the new excludes, roots, or includes dropped or restored, `generate` records a rebaseline and leaves the counters alone. A feature-tag or protocol-tag change, a signature change, or a removal the new policy would still include is not attributed to the policy. `--rebaseline` remains the manual override. A legacy manifest with no `policy_hash` does not auto-rebaseline.
+
+Data-contract inventory, a `requires` list, and a parsed AI schema are not in this change. History classification is written when a generate records a diff. An empty classification is omitted.
 
 ## Golden fixtures
 
@@ -83,7 +87,7 @@ A fresh generate that adds features and also changes the AI schema hash still en
 
 - `tests/fixtures/contracts/generate_cli.json` — classified reasons and `lock-step`
 - `tests/fixtures/contracts/generate_boundary_debug.json` — `0.1.0.0-cli`, `prot_increment` 0
-- `tests/fixtures/contracts/generator_manifest_cli.json` — floor at 1, history classification
+- `tests/fixtures/contracts/generator_manifest_cli.json` — floor at 1, history classification, `policy_hash`
 - `tests/fixtures/contracts/lint_public_api_drift.json` and `lint_advisory_drift.json` — an addition is a feature increment
 
 These stay put:

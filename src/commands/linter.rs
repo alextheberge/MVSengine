@@ -119,6 +119,13 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
     );
 
     let ai_schema_changed = manifest.ai_contract.tool_schema_hash != ai_schema_hash;
+    let policy_rebaseline = mvs_core::policy::automatic_rebaseline(
+        &manifest.evidence.policy_hash,
+        manifest.evidence.applied_policy.as_ref(),
+        &manifest.scan_policy,
+        &inventory_diff,
+        ai_schema_changed,
+    );
     let decision = decision::decide(DecisionInput {
         diff: &inventory_diff,
         ai_schema_changed,
@@ -126,13 +133,18 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
         arch_reason: None,
         prot_break: false,
         prot_reason: None,
-        rebaseline: false,
+        rebaseline: policy_rebaseline,
         bump_fix: false,
         auto_fix: false,
     });
     let axis_change =
         decision.arch_increment > 0 || decision.feat_increment > 0 || decision.prot_increment > 0;
-    if axis_change {
+    if decision.rebaseline {
+        failures.push(
+            "Scan policy rebaseline. No axis increment. Run `mvs-manager generate` to record it."
+                .to_string(),
+        );
+    } else if axis_change {
         failures.extend(
             decision
                 .reasons

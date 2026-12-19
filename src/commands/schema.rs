@@ -243,6 +243,14 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
           "items": { "$ref": "#/$defs/publicApiSnapshot" },
           "description": "Sorted public API symbol/file pairs from the last crawl.",
           "default": []
+        },
+        "policy_hash": {
+          "type": "string",
+          "description": "Hash of the scan policy that produced this evidence."
+        },
+        "applied_policy": {
+          "type": "object",
+          "description": "Scan policy that produced this evidence."
         }
       }
     },

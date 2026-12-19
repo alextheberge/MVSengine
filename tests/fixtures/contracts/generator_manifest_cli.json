@@ -34,7 +34,9 @@
     "runtime_constraints": {}
   },
   "evidence": {
+    "applied_policy": {},
     "feature_hash": "3a2eeb5e5415fa3675608e63ab9fa958958373ece992d6088c308011cc284ba1",
+    "policy_hash": "d3b30e10b2b02a6c5c826a2d0d5a44424b9d2954f0e7937d72662c4ab3e142f3",
     "protocol_hash": "1ba90c74a907ed7789d3af82c8130afa6f4d00f1d5b64d915931b02edaeee94d",
     "public_api_hash": "a09a5b032ee6d02fa8f40450d36f90b134bd8eea977009f5043458c83d32aa07",
     "feature_inventory": [

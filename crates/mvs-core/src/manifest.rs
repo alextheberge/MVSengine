@@ -336,6 +336,12 @@ pub struct Evidence {
     pub protocol_inventory: Vec<String>,
     #[serde(default)]
     pub public_api_inventory: Vec<PublicApiSnapshot>,
+    /// Hash of the scan policy that produced this evidence. Empty on a legacy row.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub policy_hash: String,
+    /// Policy that produced this evidence. Absent until the first generate that records it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_policy: Option<ScanPolicy>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1680,6 +1686,7 @@ mod tests {
 
                 symbol_id: String::new(),
             }],
+            ..Evidence::default()
         };
 
         let diff = evidence.semantic_diff(
@@ -1861,6 +1868,7 @@ mod tests {
                     symbol_id: String::new(),
                 },
             ],
+            ..Evidence::default()
         };
 
         let canonical = evidence.canonicalized();
@@ -1995,6 +2003,7 @@ mod tests {
                 "src/api.ts",
                 "ts/js:function login(username: string): string",
             )],
+            ..Evidence::default()
         };
         let moved = previous.semantic_diff(
             &[],
@@ -2027,6 +2036,7 @@ mod tests {
                 "src/api.ts",
                 "ts/js:function login(username: string): string",
             )],
+            ..Evidence::default()
         };
 
         let parameters = previous.semantic_diff(
@@ -2074,6 +2084,7 @@ mod tests {
                 "src/api.ts",
                 "ts/js:function login(user: string): void",
             )],
+            ..Evidence::default()
         };
         let diff = previous.semantic_diff(
             &[],

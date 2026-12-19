@@ -14,6 +14,7 @@
 pub mod decision;
 pub mod hashing;
 pub mod manifest;
+pub mod policy;
 pub mod project_detect;
 pub mod projection;
 pub mod range;

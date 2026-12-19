@@ -529,6 +529,73 @@ fn legacy_inventory_without_symbol_id_does_not_bump() {
         .all(|item| item["symbol_id"].as_str().is_some_and(|id| !id.is_empty())));
 }
 
+#[test]
+fn tightening_public_api_excludes_rebaselines_without_raising_prot() {
+    let temp = TempWorkspace::new();
+    let (project_root, manifest_path) = generator_fixture_workspace(&temp);
+    let root = project_root.to_str().expect("non-utf8 path");
+    let manifest = manifest_path.to_str().expect("non-utf8 path");
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+        ])
+        .assert()
+        .success();
+
+    let before: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read generated manifest"),
+    )
+    .expect("generated manifest json");
+    assert_eq!(before["identity"]["prot"], 0);
+    assert!(before["evidence"]["policy_hash"]
+        .as_str()
+        .is_some_and(|hash| !hash.is_empty()));
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+            "--public-api-exclude",
+            "ts/js:function login*",
+        ])
+        .assert()
+        .success();
+
+    let after: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read rebaselined manifest"),
+    )
+    .expect("rebaselined manifest json");
+    assert_eq!(after["identity"]["mvs"], before["identity"]["mvs"]);
+    assert_eq!(after["identity"]["prot"], 0);
+    assert_eq!(after["compatibility"]["host_range"]["min_prot"], 0);
+    let reasons = after["history"]
+        .as_array()
+        .and_then(|entries| entries.last())
+        .map(|entry| entry["reasons"].to_string())
+        .unwrap_or_default();
+    assert!(reasons.contains("Scan policy rebaseline. No axis increment."));
+    let inventory = after["evidence"]["public_api_inventory"]
+        .as_array()
+        .expect("inventory");
+    assert!(!inventory.iter().any(|item| {
+        item["signature"]
+            .as_str()
+            .is_some_and(|signature| signature.contains("function login"))
+    }));
+}
+
 fn strip_symbol_ids(value: &mut Value) {
     match value {
         Value::Object(map) => {
