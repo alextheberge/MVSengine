@@ -310,58 +310,83 @@ fn set_executable_unix(path: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
-fn install_binary_unix(src: &Path, dest_dir: &Path) -> Result<()> {
-    let dest = dest_dir.join(BIN_NAME);
-    let tmp = dest_dir.join(format!("{BIN_NAME}.new"));
-    if tmp.exists() {
-        fs::remove_file(&tmp).ok();
+fn installed_file_name() -> &'static str {
+    if cfg!(windows) {
+        "mvs-manager.exe"
+    } else {
+        BIN_NAME
     }
-    fs::copy(src, &tmp).with_context(|| format!("copy to {}", tmp.display()))?;
-    set_executable_unix(&tmp)?;
-    fs::rename(&tmp, &dest)
-        .with_context(|| format!("rename {} -> {}", tmp.display(), dest.display()))?;
-    Ok(())
 }
 
-#[cfg(windows)]
-fn install_binary_windows(src: &Path, dest_dir: &Path) -> Result<()> {
-    let dest = dest_dir.join(format!("{BIN_NAME}.exe"));
-    let tmp = dest_dir.join(format!("{BIN_NAME}.exe.new"));
-    if tmp.exists() {
-        fs::remove_file(&tmp).ok();
-    }
-    fs::copy(src, &tmp).with_context(|| format!("copy new binary to {}", tmp.display()))?;
-    if dest.exists() {
-        fs::remove_file(&dest).with_context(|| {
-            format!(
-                "cannot replace `{}`: file in use or permission denied (exit other instances of mvs-manager and retry)",
-                dest.display()
-            )
+/// Copy `src` onto `dest` by writing a sibling temp file and renaming it into place.
+///
+/// On Unix the rename replaces `dest` without unlinking it first, so a running
+/// binary keeps its inode until the process exits. On Windows an existing `dest`
+/// is removed first because a rename will not replace a file that is present.
+pub fn replace_executable(src: &Path, dest: &Path) -> Result<()> {
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).with_context(|| {
+            format!("failed to create install directory `{}`", parent.display())
         })?;
     }
-    fs::rename(&tmp, &dest)
-        .with_context(|| format!("rename {} -> {}", tmp.display(), dest.display()))?;
+    let file_name = dest
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("install destination has no file name")?;
+    let tmp = dest.with_file_name(format!(".{file_name}.mvs-new"));
+    if tmp.exists() {
+        fs::remove_file(&tmp).ok();
+    }
+    fs::copy(src, &tmp)
+        .with_context(|| format!("failed to copy `{}` to `{}`", src.display(), tmp.display()))?;
+    #[cfg(unix)]
+    if let Err(error) = set_executable_unix(&tmp) {
+        let _ = fs::remove_file(&tmp);
+        return Err(error);
+    }
+    #[cfg(windows)]
+    if dest.exists() {
+        if let Err(error) = fs::remove_file(dest) {
+            let _ = fs::remove_file(&tmp);
+            return Err(error).with_context(|| {
+                format!(
+                    "cannot replace `{}`: file in use or permission denied (exit other instances of mvs-manager and retry)",
+                    dest.display()
+                )
+            });
+        }
+    }
+    if let Err(error) = fs::rename(&tmp, dest) {
+        let _ = fs::remove_file(&tmp);
+        return Err(error).with_context(|| {
+            format!(
+                "failed to rename `{}` over `{}`",
+                tmp.display(),
+                dest.display()
+            )
+        });
+    }
     Ok(())
 }
 
-fn install_binary(src: &Path, dest_dir: &Path) -> Result<()> {
-    #[cfg(unix)]
-    {
-        install_binary_unix(src, dest_dir)
-    }
-    #[cfg(windows)]
-    {
-        install_binary_windows(src, dest_dir)
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        bail!("unsupported OS for in-process install");
+/// A verified, extracted release binary. Dropping this value deletes the temp directory.
+pub struct PreparedRelease {
+    pub version_label: String,
+    pub binary: PathBuf,
+    work_root: PathBuf,
+}
+
+impl Drop for PreparedRelease {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.work_root);
     }
 }
 
-/// Download release `tag`, verify checksums, extract, and install into `dest_dir`.
-pub fn install_verified_release(tag: &str, dest_dir: &Path) -> Result<()> {
+/// Download release `tag`, verify checksums and any minisign signature, and extract the binary.
+///
+/// The installed executable is not changed. Call [`replace_executable`] after the staged
+/// binary has been checked.
+pub fn prepare_verified_release(tag: &str) -> Result<PreparedRelease> {
     let target = release_target_triple()?;
     let version_label = version_label_from_tag(tag);
     let basename = archive_basename(&version_label, &target);
@@ -376,7 +401,7 @@ pub fn install_verified_release(tag: &str, dest_dir: &Path) -> Result<()> {
     ));
     fs::create_dir_all(&work_root).context("temp install dir")?;
 
-    let outcome: Result<()> = (|| {
+    let outcome = (|| {
         let checksums_path = work_root.join("checksums.txt");
         let archive_path = work_root.join(&basename);
         let extract_dir = work_root.join("extract");
@@ -405,12 +430,28 @@ pub fn install_verified_release(tag: &str, dest_dir: &Path) -> Result<()> {
         }
 
         let binary = extract_binary(&archive_path, &extract_dir)?;
-        install_binary(&binary, dest_dir)?;
-        Ok(())
+        #[cfg(unix)]
+        set_executable_unix(&binary)?;
+        Ok(binary)
     })();
 
-    let _ = fs::remove_dir_all(&work_root);
-    outcome
+    match outcome {
+        Ok(binary) => Ok(PreparedRelease {
+            version_label,
+            binary,
+            work_root,
+        }),
+        Err(error) => {
+            let _ = fs::remove_dir_all(&work_root);
+            Err(error)
+        }
+    }
+}
+
+/// Download release `tag`, verify checksums, extract, and install into `dest_dir`.
+pub fn install_verified_release(tag: &str, dest_dir: &Path) -> Result<()> {
+    let prepared = prepare_verified_release(tag)?;
+    replace_executable(&prepared.binary, &dest_dir.join(installed_file_name()))
 }
 
 fn hex_lower(bytes: &[u8; 32]) -> String {

@@ -775,8 +775,21 @@ pub struct SchemaArgs {
 
 #[derive(Debug, Clone, Args)]
 pub struct SelfUpdateArgs {
-    #[arg(long, default_value_t = false)]
+    /// Report the latest stable release, or `--release`, without installing it.
+    #[arg(long, default_value_t = false, conflicts_with = "dry_run")]
     pub check: bool,
+
+    /// Install this release instead of the latest stable tag (`2.6.2` or `v2.6.2`).
+    #[arg(long, value_name = "VERSION", conflicts_with = "rollback")]
+    pub release: Option<String>,
+
+    /// Restore the binary kept by the last successful update. Run it again to undo that restore.
+    #[arg(long, default_value_t = false, conflicts_with_all = ["check", "dry_run"])]
+    pub rollback: bool,
+
+    /// Show the install plan. Does not download an archive or replace the binary.
+    #[arg(long, default_value_t = false)]
+    pub dry_run: bool,
 
     #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
     pub format: OutputFormat,

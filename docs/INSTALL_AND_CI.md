@@ -111,7 +111,7 @@ jobs:
           mvs-manager lint --root . --manifest mvs.json --format json
 ```
 
-The `install.sh` script verifies `checksums.txt` for the downloaded archive. The `mvs-manager self-update` command performs the same style of verification in-process (HTTPS download, SHA-256 of the archive, extract) without executing the remote install script.
+The `install.sh` script verifies `checksums.txt` for the downloaded archive. The `mvs-manager self-update` command performs the same style of verification in-process (HTTPS download, SHA-256 of the archive, extract), runs the staged binary, and only then replaces the installed executable. `self-update --rollback` restores the previous binary. It does not execute the remote install script.
 
 ## CI environment variables
 

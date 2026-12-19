@@ -767,6 +767,92 @@ fn self_update_check_emits_json_without_extra_text() {
 }
 
 #[test]
+fn self_update_dry_run_plans_an_upgrade_without_installing() {
+    let temp = TempWorkspace::new();
+    let update_state = temp.path().join("update-state.json");
+
+    let output = binary_cmd()
+        .args(["self-update", "--dry-run", "--format", "json"])
+        .env("MVS_UPDATE_STATE_FILE", &update_state)
+        .env("MVS_UPDATE_LATEST_VERSION", "9.9.9")
+        .output()
+        .expect("self-update --dry-run should run");
+    assert!(output.status.success());
+    let payload: Value = serde_json::from_slice(&output.stdout).expect("json output should parse");
+    assert_eq!(payload["status"], "would_update");
+    assert_eq!(payload["mode"], "dry_run");
+    assert_eq!(payload["direction"], "upgrade");
+    assert_eq!(payload["latest_version"], "9.9.9");
+    assert!(payload["rollback_kept"].is_null());
+}
+
+#[test]
+fn self_update_dry_run_requires_an_explicit_release_to_downgrade() {
+    let temp = TempWorkspace::new();
+    let update_state = temp.path().join("update-state.json");
+
+    binary_cmd()
+        .args(["self-update", "--dry-run"])
+        .env("MVS_UPDATE_STATE_FILE", &update_state)
+        .env("MVS_UPDATE_LATEST_VERSION", "0.0.1")
+        .assert()
+        .success()
+        .stdout(contains(format!(
+            "mvs-manager is up to date (v{}).",
+            package_version()
+        )))
+        .stdout(contains(
+            "The latest published release is v0.0.1, which is not newer.",
+        ));
+
+    binary_cmd()
+        .args(["self-update", "--dry-run", "--release", "0.0.1"])
+        .env("MVS_UPDATE_STATE_FILE", &update_state)
+        .assert()
+        .success()
+        .stdout(contains(format!(
+            "Would downgrade mvs-manager from v{} to v0.0.1.",
+            package_version()
+        )))
+        .stdout(contains("No files were changed."));
+}
+
+#[test]
+fn self_update_check_names_an_older_explicit_release() {
+    let temp = TempWorkspace::new();
+    let update_state = temp.path().join("update-state.json");
+
+    binary_cmd()
+        .args(["self-update", "--check", "--release", "0.0.1"])
+        .env("MVS_UPDATE_STATE_FILE", &update_state)
+        .assert()
+        .success()
+        .stdout(contains(format!(
+            "Release v0.0.1 is older than the current v{}.",
+            package_version()
+        )))
+        .stdout(contains(
+            "Run `mvs-manager self-update --release 0.0.1` to install it.",
+        ));
+}
+
+#[test]
+fn self_update_rollback_fails_when_no_previous_binary_is_recorded() {
+    let temp = TempWorkspace::new();
+    let update_state = temp.path().join("update-state.json");
+    fs::write(&update_state, "{}\n").expect("write empty update state");
+
+    binary_cmd()
+        .args(["self-update", "--rollback"])
+        .env("MVS_UPDATE_STATE_FILE", &update_state)
+        .env("MVS_ALLOW_UNSAFE_SELF_UPDATE", "1")
+        .assert()
+        .failure()
+        .code(60)
+        .stderr(contains("no previous binary is recorded"));
+}
+
+#[test]
 fn successful_commands_notify_once_per_available_version() {
     let temp = TempWorkspace::new();
     let (project_root, manifest_path) = generator_fixture_workspace(&temp);
@@ -791,9 +877,10 @@ fn successful_commands_notify_once_per_available_version() {
         .assert()
         .success()
         .stderr(contains(format!(
-            "update available: v{} -> v9.9.9. Run `mvs-manager self-update` to install it.",
+            "A new version is available (v{} -> v9.9.9). Would you like to update?",
             package_version()
-        )));
+        )))
+        .stderr(contains("Run `mvs-manager self-update`."));
 
     let mut second = binary_cmd();
     second
