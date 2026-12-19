@@ -93,8 +93,11 @@ mvs-manager lint --root . --manifest mvs.json --format json
 Optional AI schema drift checks:
 
 ```bash
+mvs-manager generate --root . --manifest mvs.json --context cli --ai-schema ./tool_schema.json
 mvs-manager lint --root . --manifest mvs.json --ai-schema ./tool_schema.json
 ```
+
+`--ai-schema` parses the file into named entries. An added entry requests `FEAT`. A removed or changed entry requests `PROT` and names that entry. A whitespace-only edit refreshes the stored hash and does not move `PROT`. `generate` also writes `evidence.surface` and fills `capabilities` from the `@mvs-feature` tags.
 
 AI liveness checks (runtime capability validation):
 

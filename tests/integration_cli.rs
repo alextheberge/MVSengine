@@ -176,7 +176,12 @@ fn generate_then_lint_passes_for_fixture_project() {
     .expect("generated manifest should be valid JSON");
     assert_eq!(generated["identity"]["cont"], "cli");
     assert!(generated["identity"]["feat"].as_u64().unwrap_or_default() >= 1);
-    assert!(generated["identity"]["prot"].as_u64().unwrap_or_default() >= 1);
+    assert_eq!(generated["identity"]["prot"], 0);
+    assert_eq!(generated["capabilities"]["auth_flow"], true);
+    assert!(generated["evidence"]["ai_schema_inventory"]
+        .as_array()
+        .map(|items| items.iter().any(|item| item["id"] == "property context"))
+        .unwrap_or(false));
 
     let mut lint = binary_cmd();
     lint.args([
@@ -4748,6 +4753,123 @@ fn editing_a_data_contract_fails_lint_and_leaves_arch_until_break() {
 
     binary_cmd()
         .args(["lint", "--root", root, "--manifest", manifest])
+        .assert()
+        .success();
+}
+
+#[test]
+fn removing_an_ai_schema_entry_fails_lint_and_names_the_entry() {
+    let temp = TempWorkspace::new();
+    let (project_root, manifest_path) = generator_fixture_workspace(&temp);
+    let ai_schema_path = project_root.join("tool_schema.json");
+    let root = project_root.to_str().expect("non-utf8 path");
+    let manifest = manifest_path.to_str().expect("non-utf8 path");
+    let schema = ai_schema_path.to_str().expect("non-utf8 path");
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+            "--ai-schema",
+            schema,
+        ])
+        .assert()
+        .success();
+
+    let before: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read generated manifest"),
+    )
+    .expect("generated manifest json");
+    assert_eq!(before["identity"]["mvs"], "0.1.0.0-cli");
+    assert_eq!(before["identity"]["prot"], 0);
+
+    fs::write(
+        &ai_schema_path,
+        r#"{
+  "title": "MVS Tool Contract",
+  "type": "object",
+  "properties": {
+    "intent": { "type": "string" }
+  },
+  "required": ["intent"]
+}
+"#,
+    )
+    .expect("failed to remove AI schema property");
+
+    binary_cmd()
+        .args([
+            "lint",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--ai-schema",
+            schema,
+        ])
+        .assert()
+        .code(20)
+        .stdout(contains("AI schema removals: property context"));
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+            "--ai-schema",
+            schema,
+        ])
+        .assert()
+        .success();
+
+    let after: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read manifest after removal"),
+    )
+    .expect("manifest json");
+    assert_eq!(after["identity"]["prot"], 1);
+    assert_eq!(
+        after["history"]
+            .as_array()
+            .and_then(|history| history.last())
+            .and_then(|entry| entry["classification"]["ai_schema_removed"].as_array())
+            .and_then(|removed| removed.first())
+            .map(|item| item["id"].clone()),
+        Some(Value::String("property context".to_string()))
+    );
+    let reasons = after["history"]
+        .as_array()
+        .and_then(|history| history.last())
+        .and_then(|entry| entry["reasons"].as_array())
+        .expect("history reasons");
+    assert!(reasons.iter().any(|reason| {
+        reason
+            .as_str()
+            .unwrap_or_default()
+            .contains("AI schema removals: property context")
+    }));
+    assert!(!reasons
+        .iter()
+        .any(|reason| { reason.as_str().unwrap_or_default().contains("hash drift") }));
+
+    binary_cmd()
+        .args([
+            "lint",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--ai-schema",
+            schema,
+        ])
         .assert()
         .success();
 }

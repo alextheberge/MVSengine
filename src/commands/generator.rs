@@ -8,7 +8,7 @@ use crate::cli::{
 use crate::commands::boundary_debug::{build_boundary_debug, BoundaryDebugReport};
 use crate::commands::output::{emit_error, emit_json, CommandFailure};
 use crate::mvs::crawler::{crawl_codebase, ApiSignature};
-use crate::mvs::hashing::{hash_file, hash_items};
+use crate::mvs::hashing::hash_items;
 use crate::mvs::manifest::{
     Evidence, InventoryDiff, LegacyShim, Manifest, ProtocolRange, PublicApiSnapshot,
 };
@@ -84,16 +84,20 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
     let feature_hash = hash_items(crawl.feature_tags.iter().map(String::as_str));
     let protocol_hash = hash_items(crawl.protocol_tags.iter().map(String::as_str));
 
-    let ai_schema_hash = if let Some(schema_path) = args.ai_schema.as_ref() {
-        hash_file(schema_path)
-            .with_context(|| format!("failed to hash AI schema file: {}", schema_path.display()))
-            .map_err(|error| CommandFailure::new(EXIT_GENERATE_ERROR, format!("{error:#}")))?
-    } else {
-        manifest.ai_contract.tool_schema_hash.clone()
-    };
-
-    let ai_schema_changed =
-        !ai_schema_hash.is_empty() && manifest.ai_contract.tool_schema_hash != ai_schema_hash;
+    let ai_schema = mvs_core::ai_schema::observe_ai_schema(
+        &previous_evidence.ai_schema_inventory,
+        &manifest.ai_contract.tool_schema_hash,
+        args.ai_schema.as_deref(),
+    )
+    .map_err(|error| CommandFailure::new(EXIT_GENERATE_ERROR, format!("{error:#}")))?;
+    let mut inventory_diff = inventory_diff;
+    inventory_diff.ai_schema = ai_schema.diff.clone();
+    let ai_schema_changed = ai_schema.legacy_break
+        || !ai_schema.diff.is_empty()
+        || mvs_core::ai_schema::hash_changed_without_structure(
+            &ai_schema,
+            &manifest.ai_contract.tool_schema_hash,
+        );
     let policy_rebaseline = mvs_core::policy::automatic_rebaseline(
         &previous_policy_hash,
         previous_applied_policy.as_ref(),
@@ -103,7 +107,7 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
     );
     let decision = mvs_core::decision::decide(mvs_core::decision::DecisionInput {
         diff: &inventory_diff,
-        ai_schema_changed,
+        ai_schema_legacy_break: ai_schema.legacy_break,
         arch_break: args.arch_break,
         arch_reason: args.arch_reason.as_deref(),
         prot_break: args.prot_break,
@@ -141,9 +145,21 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
         manifest.evidence.data_contract_inventory = data_contract_inventory;
     }
 
-    if !ai_schema_hash.is_empty() {
-        manifest.ai_contract.tool_schema_hash = ai_schema_hash;
+    if !ai_schema.hash.is_empty() {
+        manifest.ai_contract.tool_schema_hash = ai_schema.hash.clone();
     }
+    if args.ai_schema.is_some() {
+        manifest.evidence.ai_schema_inventory = ai_schema.inventory.clone();
+    }
+    manifest.capabilities =
+        mvs_core::surface::capabilities_from_features(&manifest.evidence.feature_inventory);
+    manifest.evidence.surface = mvs_core::surface::project_surface(
+        &manifest.evidence.public_api_inventory,
+        &manifest.evidence.feature_inventory,
+        &manifest.evidence.protocol_inventory,
+        &manifest.evidence.data_contract_inventory,
+        &manifest.evidence.ai_schema_inventory,
+    );
 
     if !manifest
         .environment
@@ -569,6 +585,24 @@ fn render_inventory_diff(diff: &InventoryDiff) {
                 ))
                 .collect::<Vec<_>>()
                 .join(", ")
+        );
+    }
+    if !diff.ai_schema.added.is_empty() {
+        println!(
+            "- AI schema entries added: {}",
+            diff.ai_schema.added_ids().join(", ")
+        );
+    }
+    if !diff.ai_schema.removed.is_empty() {
+        println!(
+            "- AI schema entries removed: {}",
+            diff.ai_schema.removed_ids().join(", ")
+        );
+    }
+    if !diff.ai_schema.changed.is_empty() {
+        println!(
+            "- AI schema entries changed: {}",
+            diff.ai_schema.changed_ids().join(", ")
         );
     }
 }

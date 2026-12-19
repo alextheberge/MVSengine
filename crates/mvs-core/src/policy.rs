@@ -78,6 +78,7 @@ pub fn policy_explains_diff(
     if !diff.features.is_empty()
         || !diff.protocols.is_empty()
         || !diff.public_api.changed.is_empty()
+        || !diff.ai_schema.is_empty()
     {
         return false;
     }
@@ -106,7 +107,7 @@ pub fn automatic_rebaseline(
     let Some(previous_policy) = previous_policy else {
         return false;
     };
-    if previous_hash.is_empty() || ai_schema_changed {
+    if previous_hash.is_empty() || ai_schema_changed || !diff.ai_schema.is_empty() {
         return false;
     }
     if previous_hash == hash_scan_policy(current_policy) {

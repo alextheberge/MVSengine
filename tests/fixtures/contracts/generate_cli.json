@@ -7,22 +7,21 @@
   "context": "cli",
   "dry_run": false,
   "manifest_written": true,
-  "range_strategy": "lock-step",
+  "range_strategy": "normalize",
   "scan_policy": {},
   "identity": {
     "previous": "0.0.0.0-cli",
-    "current": "0.1.1.0-cli",
+    "current": "0.1.0.0-cli",
     "arch_increment": 0,
     "feat_increment": 1,
-    "prot_increment": 1,
+    "prot_increment": 0,
     "fix_increment": 0
   },
   "reasons": [
     "Feature incremented due to @mvs-feature additions: auth_flow, offline_storage, rust_surface.",
     "Feature incremented due to @mvs-protocol additions: auth-api-v1, rust_api, token_handshake.",
     "Feature incremented due to public API additions: src/api.ts|ts/js:const buildSession, src/api.ts|ts/js:function login(username: string, password: string): Promise<string>, src/api.ts|ts/js:interface Session, src/lib.rs|rust:fn handshake(version: u32) -> bool, src/lib.rs|rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool, src/lib.rs|rust:struct HostAdapter.",
-    "Protocol incremented due to AI tool schema hash drift (tool-calling contract changed).",
-    "Range strategy `lock-step` applied (host/extension ranges pinned to PROT 1)."
+    "Feature incremented due to AI schema additions: property context, property intent, required intent."
   ],
   "evidence": {
     "feature_hash": "3a2eeb5e5415fa3675608e63ab9fa958958373ece992d6088c308011cc284ba1",
@@ -79,6 +78,23 @@
             "file": "src/lib.rs",
             "signature": "rust:struct HostAdapter",
             "symbol_id": "rust:struct HostAdapter"
+          }
+        ],
+        "removed": []
+      },
+      "ai_schema": {
+        "added": [
+          {
+            "id": "property context",
+            "fingerprint": "00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+          },
+          {
+            "id": "property intent",
+            "fingerprint": "00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+          },
+          {
+            "id": "required intent",
+            "fingerprint": "3a4c15e51a0dff4a561a2966e5bd7d49b6914f42ff3cd950832b476ee6ac25f8"
           }
         ],
         "removed": []
