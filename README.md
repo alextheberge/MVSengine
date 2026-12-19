@@ -41,13 +41,13 @@ Once installed, `mvs-manager` can update itself with:
 mvs-manager self-update
 ```
 
-`self-update` downloads the release archive and `checksums.txt` over HTTPS inside the running binary, verifies SHA-256, extracts `mvs-manager` (or `mvs-manager.exe`), and installs next to the current executable. It does **not** run `curl | bash` or `irm | iex` on the install scripts. For debugging only, you can set `MVS_LEGACY_SHELL_INSTALL=1` to restore that legacy path (not recommended for production).
+`self-update` downloads the release archive and `checksums.txt` over HTTPS inside the running binary, verifies SHA-256 (and `checksums.txt.minisig` when the release ships one), extracts `mvs-manager` (or `mvs-manager.exe`), and runs that staged binary. It replaces the installed executable only after `--version` reports the downloaded release. The previous executable is kept so `mvs-manager self-update --rollback` can restore it. The process that performed the update keeps running the old binary; the next invocation uses the new one. It does **not** run `curl | bash` or `irm | iex` on the install scripts. For debugging only, you can set `MVS_LEGACY_SHELL_INSTALL=1` to restore that legacy path (not recommended for production; that path does not keep a rollback binary).
 
 `self-update` **refuses** Cargo `target/debug|release`, Nix store, or read-only locations unless you set `MVS_ALLOW_UNSAFE_SELF_UPDATE=1`. Forks should set `MVS_REPO` / `MVS_UPDATE_REPO` to `owner/name` so updates match `install.sh`.
 
 See [docs/SUPPLY_CHAIN.md](docs/SUPPLY_CHAIN.md) for what is verified on upgrade and what is not.
 
-Interactive runs of the CLI also notify on `stderr` when a newer stable release is available (GitHub `releases/latest` only—prereleases are not advertised there).
+After a successful command in a terminal, the CLI asks once per release whether to update (GitHub `releases/latest` only; prereleases are not offered). Answering `y` runs the verified self-update. Anywhere else it prints the same alert and leaves the install unchanged. Set `MVS_NO_UPDATE_CHECK` to silence it.
 
 Diagnostics and install troubleshooting:
 
@@ -296,7 +296,10 @@ mvs-manager lint --root . --manifest mvs.json --advisory
 mvs-manager range --manifest mvs.json --host --for npm,cargo,pip,maven
 mvs-manager check --root . --manifest mvs.json
 mvs-manager self-update --check
+mvs-manager self-update --dry-run
 mvs-manager self-update
+mvs-manager self-update --release 2.6.1
+mvs-manager self-update --rollback
 ```
 
 `mvs.json` persists version-change rationale in `history`, enabling compatibility reports to explain protocol breaks (for example, auth-flow changes tied to a specific `PROT`).

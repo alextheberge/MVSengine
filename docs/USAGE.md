@@ -546,10 +546,29 @@ mvs-manager doctor --format json --root .
 
 Prints the resolved binary path, optional `PATH` resolution, `MVS_REPO`-derived GitHub URLs, update-check-related environment, and presence of tools used by the installers (`curl`, `tar`, `sha256sum` / `shasum`, `bash`, `powershell`).
 
+## Self-update
+
+```bash
+mvs-manager self-update --check
+mvs-manager self-update --dry-run
+mvs-manager self-update
+mvs-manager self-update --release 2.6.1
+mvs-manager self-update --rollback
+```
+
+`self-update` installs the latest stable GitHub release. `--release` installs that tag instead, including an older one. `--dry-run` prints the plan and does not download the archive. The install downloads the archive over HTTPS, verifies `checksums.txt` (and `checksums.txt.minisig` when present), extracts the binary, and runs it. The installed file is replaced only after that binary reports the target version. The previous file is kept next to the update-state cache.
+
+`--rollback` restores that kept file after checking its SHA-256 and running it. The binary you just left becomes the new rollback target, so a second `--rollback` returns to it. The process that ran the command keeps the binary it started with; the next invocation uses the restored file.
+
+An implicit update does not install a published release older than the one you are running. Pass `--release` for that.
+
+`--check` and the interactive alert look at GitHub `releases/latest` only. Prereleases are not selected unless you pass `--release`. In a terminal the alert asks `Would you like to update? [y/N]` once per release. `y` installs it; anything else leaves the current binary in place. Piped and CI runs print the alert without waiting. `MVS_NO_UPDATE_CHECK` turns the alert off.
+
 ## Forks and `self-update`
 
 - Set **`MVS_REPO`** (or **`MVS_UPDATE_REPO`**) to `owner/name` so `self-update`, `install.sh`, and `doctor` all target your fork’s releases and raw scripts on `raw.githubusercontent.com`.
 - **`self-update`** refuses to run when the current executable looks like a **Cargo** build (`target/debug` / `target/release`), lives under **`.cargo`**, is in the **Nix store**, or when the install directory is not writable—unless **`MVS_ALLOW_UNSAFE_SELF_UPDATE=1`** is set. Use a normal install prefix (for example `$HOME/.local/bin`) or re-run `scripts/install.sh` with `MVS_INSTALL_DIR`.
+- `MVS_LEGACY_SHELL_INSTALL=1` skips the staged startup check and does not keep a rollback binary.
 
 ## Prereleases and the GitHub API
 
