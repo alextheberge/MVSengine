@@ -663,6 +663,9 @@ fn extract_variable_signatures(node: Node<'_>, source: &str) -> Vec<String> {
 
     let mut signatures = Vec::new();
     for index in 0..node.named_child_count() {
+        let Ok(index) = u32::try_from(index) else {
+            break;
+        };
         let Some(child) = node.named_child(index) else {
             continue;
         };

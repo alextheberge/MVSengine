@@ -269,7 +269,7 @@ fn extract_zip_binary(archive_path: &Path, work_dir: &Path) -> Result<PathBuf> {
     let mut found: Option<PathBuf> = None;
     for i in 0..archive.len() {
         let mut inner = archive.by_index(i).context("zip index")?;
-        let name = inner.name().replace('\\', "/");
+        let name = inner.name().context("zip member name")?.replace('\\', "/");
         if !is_safe_root_archive_path(&name, &exe_name) {
             continue;
         }

@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
-use ureq::Agent;
+use ureq::http::StatusCode;
+use ureq::typestate::WithoutBody;
+use ureq::{Agent, RequestBuilder};
 
 use crate::update::{current_version, github_token};
 
@@ -24,13 +26,14 @@ const READ_TIMEOUT: Duration = Duration::from_secs(120);
 static GITHUB_AGENT: OnceLock<Agent> = OnceLock::new();
 
 fn build_agent() -> Agent {
-    ureq::AgentBuilder::new()
-        .user_agent(&format!("mvs-manager/{}", current_version()))
-        .timeout_connect(CONNECT_TIMEOUT)
-        .timeout(OVERALL_TIMEOUT)
-        .timeout_read(READ_TIMEOUT)
-        .try_proxy_from_env(true)
+    Agent::config_builder()
+        .user_agent(format!("mvs-manager/{}", current_version()))
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        .timeout_global(Some(OVERALL_TIMEOUT))
+        .timeout_recv_body(Some(READ_TIMEOUT))
+        .http_status_as_error(false)
         .build()
+        .into()
 }
 
 /// Shared agent for GitHub `api.github.com` and `github.com` release URLs.
@@ -38,30 +41,35 @@ pub(crate) fn github_agent() -> &'static Agent {
     GITHUB_AGENT.get_or_init(build_agent)
 }
 
-fn apply_github_auth(mut request: ureq::Request) -> ureq::Request {
+fn apply_github_auth(request: RequestBuilder<WithoutBody>) -> RequestBuilder<WithoutBody> {
     if let Some(token) = github_token() {
-        let value = format!("Bearer {token}");
-        request = request.set("Authorization", value.as_str());
+        request.header("Authorization", format!("Bearer {token}"))
+    } else {
+        request
     }
-    request
+}
+
+fn status_reason(status: StatusCode) -> &'static str {
+    status.canonical_reason().unwrap_or("")
 }
 
 /// `GET` JSON from a GitHub API URL (no curl/powershell).
 pub(crate) fn fetch_github_json(url: &str) -> Result<Value> {
     let request = apply_github_auth(github_agent().get(url));
-    let response = request
-        .set("Accept", "application/vnd.github+json")
+    let mut response = request
+        .header("Accept", "application/vnd.github+json")
         .call()
         .with_context(|| format!("HTTP GET failed for {url}"))?;
     let status = response.status();
-    if !(200..300).contains(&status) {
+    if !status.is_success() {
         bail!(
             "GitHub API returned HTTP {status} for {url}: {}",
-            response.status_text()
+            status_reason(status)
         );
     }
     let body = response
-        .into_string()
+        .body_mut()
+        .read_to_string()
         .with_context(|| format!("failed to read response body from {url}"))?;
     serde_json::from_str(&body).with_context(|| format!("invalid JSON from {url}"))
 }
@@ -69,17 +77,18 @@ pub(crate) fn fetch_github_json(url: &str) -> Result<Value> {
 /// Download full body when small (e.g. optional signature file). Returns `None` on HTTP 404.
 pub(crate) fn get_github_bytes_optional(url: &str) -> Result<Option<Vec<u8>>> {
     let request = apply_github_auth(github_agent().get(url));
-    let response = match request.call() {
+    let mut response = match request.call() {
         Ok(r) => r,
-        Err(ureq::Error::Status(404, _)) => return Ok(None),
+        Err(ureq::Error::StatusCode(404)) => return Ok(None),
         Err(e) => return Err(e).with_context(|| format!("HTTP GET failed for {url}")),
     };
-    match response.status() {
+    match response.status().as_u16() {
         404 => Ok(None),
-        200..300 => {
+        200..=299 => {
             let mut body = Vec::new();
             response
-                .into_reader()
+                .body_mut()
+                .as_reader()
                 .take(MAX_SMALL_DOWNLOAD_BYTES)
                 .read_to_end(&mut body)
                 .context("read response body")?;
@@ -87,7 +96,7 @@ pub(crate) fn get_github_bytes_optional(url: &str) -> Result<Option<Vec<u8>>> {
         }
         status => bail!(
             "unexpected HTTP {status} for {url}: {}",
-            response.status_text()
+            status_reason(response.status())
         ),
     }
 }
@@ -102,18 +111,18 @@ pub(crate) fn download_to_file_sha256_limited(
     use std::fs::File;
 
     let request = apply_github_auth(github_agent().get(url));
-    let response = request
+    let mut response = request
         .call()
         .with_context(|| format!("HTTP GET failed for {url}"))?;
-    if !(200..300).contains(&response.status()) {
+    if !response.status().is_success() {
         bail!(
             "HTTP {} for {url}: {}",
             response.status(),
-            response.status_text()
+            status_reason(response.status())
         );
     }
 
-    let mut reader = response.into_reader();
+    let mut reader = response.body_mut().as_reader();
     let mut file = File::create(dest_path)
         .with_context(|| format!("failed to create `{}`", dest_path.display()))?;
     let mut hasher = Sha256::new();

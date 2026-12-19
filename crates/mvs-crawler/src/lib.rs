@@ -12,7 +12,10 @@ use anyhow::{Context, Result};
 use quote::ToTokens;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use syn::{FnArg, ImplItem, Item, ReturnType, Signature, TraitItem, Type, UseTree, Visibility};
+use syn::{
+    FnArg, ImplItem, Item, ReceiverKind, ReturnType, Safety, Signature, TraitItem, Type, UseTree,
+    Visibility,
+};
 use tree_sitter::{Node, Parser as TreeSitterParser};
 use walkdir::{DirEntry, WalkDir};
 
@@ -1696,6 +1699,9 @@ fn normalize_tree_sitter_signature(raw: &str) -> String {
 fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
     let mut children = Vec::new();
     for index in 0..node.named_child_count() {
+        let Ok(index) = u32::try_from(index) else {
+            break;
+        };
         if let Some(child) = node.named_child(index) {
             children.push(child);
         }
@@ -3322,7 +3328,7 @@ fn collect_rust_items(items: &[Item], module_prefix: &str, signatures: &mut Vec<
                 let impl_scope = item_impl
                     .trait_
                     .as_ref()
-                    .map(|(_, path, _)| normalize_signature(&path.to_token_stream().to_string()))
+                    .map(|(path, _)| normalize_signature(&path.to_token_stream().to_string()))
                     .unwrap_or_else(|| {
                         normalize_signature(&item_impl.self_ty.to_token_stream().to_string())
                     });
@@ -3388,7 +3394,7 @@ fn format_rust_qualifiers(signature: &Signature) -> String {
     if signature.asyncness.is_some() {
         qualifiers.push("async".to_string());
     }
-    if signature.unsafety.is_some() {
+    if matches!(signature.safety, Safety::Unsafe(_)) {
         qualifiers.push("unsafe".to_string());
     }
     if let Some(abi) = &signature.abi {
@@ -3414,27 +3420,27 @@ fn format_rust_generics(signature: &Signature) -> String {
 fn format_rust_fn_arg(argument: &FnArg) -> String {
     match argument {
         FnArg::Receiver(receiver) => {
-            if receiver.colon_token.is_some() {
+            if let ReceiverKind::Typed(_, ty) = &receiver.kind {
                 let mut rendered = String::new();
                 if receiver.mutability.is_some() {
                     rendered.push_str("mut ");
                 }
                 rendered.push_str("self: ");
-                rendered.push_str(&normalize_signature(
-                    &receiver.ty.to_token_stream().to_string(),
-                ));
+                rendered.push_str(&normalize_signature(&ty.to_token_stream().to_string()));
                 return rendered;
             }
 
             let mut rendered = String::new();
-            if let Some((_, lifetime)) = &receiver.reference {
+            if let ReceiverKind::Reference(_, lifetime, reference_mut) = &receiver.kind {
                 rendered.push('&');
                 if let Some(lifetime) = lifetime {
                     rendered.push_str(&lifetime.to_token_stream().to_string());
                     rendered.push(' ');
                 }
-            }
-            if receiver.mutability.is_some() {
+                if receiver.mutability.is_some() || reference_mut.is_some() {
+                    rendered.push_str("mut ");
+                }
+            } else if receiver.mutability.is_some() {
                 rendered.push_str("mut ");
             }
             rendered.push_str("self");
