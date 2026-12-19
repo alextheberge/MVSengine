@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 mod boundary_debug;
+pub mod check;
 pub mod check_manifest;
 pub mod constraint;
 pub mod convert_version;

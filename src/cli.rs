@@ -43,6 +43,7 @@ enum Command {
     Validate(ValidateArgs),
     ValidateAll(ValidateAllArgs),
     CheckManifest(CheckManifestArgs),
+    Check(CheckArgs),
     Constraint(ConstraintArgs),
     Report(ReportArgs),
     Sync(SyncArgs),
@@ -716,6 +717,20 @@ pub struct SemverArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct CheckArgs {
+    /// Consumer manifest that lists `requires`.
+    #[arg(long, default_value = "mvs.json")]
+    pub manifest: PathBuf,
+
+    /// Root used to resolve relative requirement paths.
+    #[arg(long, default_value = ".")]
+    pub root: PathBuf,
+
+    #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
+    pub format: OutputFormat,
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct CheckManifestArgs {
     /// Path to the manifest file to validate.
     #[arg(long, default_value = "mvs.json")]
@@ -792,6 +807,7 @@ pub fn run() -> i32 {
         Command::CheckManifest(args) => {
             run_with_update_notification(commands::check_manifest::run(args))
         }
+        Command::Check(args) => run_with_update_notification(commands::check::run(args)),
         Command::Constraint(args) => run_with_update_notification(commands::constraint::run(args)),
         Command::Report(args) => run_with_update_notification(commands::report::run(args)),
         Command::Sync(args) => run_with_update_notification(commands::sync::run(args)),

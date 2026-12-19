@@ -25,6 +25,10 @@ pub struct Manifest {
     #[serde(default)]
     pub compatibility: Compatibility,
 
+    /// Upstream manifests this project depends on. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<Requirement>,
+
     #[serde(default)]
     pub capabilities: BTreeMap<String, bool>,
 
@@ -102,6 +106,20 @@ pub struct LegacyShim {
     pub from_prot: u64,
     pub to_prot: u64,
     pub adapter: String,
+}
+
+/// One upstream package whose `mvs.json` this project checks.
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+pub struct Requirement {
+    pub name: String,
+    /// File or directory. A directory is read as `<path>/mvs.json`.
+    /// Relative paths resolve from the check root. URLs are rejected.
+    pub path: String,
+    pub arch: u64,
+    pub min_prot: u64,
+    /// Inclusive upper bound. Omitted means no upper bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_prot: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -336,6 +354,12 @@ pub struct Evidence {
     pub protocol_inventory: Vec<String>,
     #[serde(default)]
     pub public_api_inventory: Vec<PublicApiSnapshot>,
+    /// Hash of the scan policy that produced this evidence. Empty on a legacy row.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub policy_hash: String,
+    /// Policy that produced this evidence. Absent until the first generate that records it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_policy: Option<ScanPolicy>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -479,6 +503,7 @@ impl Manifest {
                 cont: context.to_string(),
             },
             compatibility: Compatibility::default(),
+            requires: Vec::new(),
             capabilities: BTreeMap::new(),
             ai_contract: AiContract::default(),
             environment: Environment::default(),
@@ -594,6 +619,7 @@ impl Manifest {
         )?;
         self.scan_policy.validate()?;
         self.release.validate()?;
+        validate_requirements(&self.requires)?;
 
         Ok(())
     }
@@ -1396,6 +1422,32 @@ fn wildcard_matches(pattern: &str, candidate: &str) -> bool {
     pattern_index == pattern.len()
 }
 
+fn validate_requirements(requires: &[Requirement]) -> Result<()> {
+    for (index, requirement) in requires.iter().enumerate() {
+        let label = format!("requires[{index}]");
+        if requirement.name.trim().is_empty() {
+            bail!("{label}.name must be non-empty");
+        }
+        if requirement.path.trim().is_empty() {
+            bail!("{label}.path must be non-empty");
+        }
+        let path = requirement.path.trim();
+        let lowered = path.to_ascii_lowercase();
+        if lowered.starts_with("http://") || lowered.starts_with("https://") {
+            bail!("{label}.path must be a local file or directory, not a URL");
+        }
+        if let Some(max_prot) = requirement.max_prot {
+            if max_prot < requirement.min_prot {
+                bail!(
+                    "{label}.max_prot ({max_prot}) is below min_prot ({})",
+                    requirement.min_prot
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate_range(label: &str, range: &ProtocolRange) -> Result<()> {
     if range.min_prot > range.max_prot {
         bail!(
@@ -1431,7 +1483,7 @@ fn current_unix_timestamp() -> u64 {
 mod tests {
     use super::{
         Evidence, GoExportFollowing, HistoryClassification, LuaExportFollowing, Manifest,
-        ProtocolRange, PublicApiSnapshot, PythonExportFollowing, RubyExportFollowing,
+        ProtocolRange, PublicApiSnapshot, PythonExportFollowing, Requirement, RubyExportFollowing,
         RustExportFollowing, ScanPolicy, TsExportFollowing,
     };
 
@@ -1440,6 +1492,27 @@ mod tests {
         let manifest = Manifest::default_for_context("cli");
         assert_eq!(manifest.identity.mvs, "0.0.0.0-cli");
         assert_eq!(manifest.schema, super::SCHEMA_V3);
+        assert!(manifest.validate().is_ok());
+        assert!(manifest.requires.is_empty());
+    }
+
+    #[test]
+    fn requires_rejects_a_url_and_an_inverted_prot_window() {
+        let mut manifest = Manifest::default_for_context("cli");
+        manifest.requires.push(Requirement {
+            name: "upstream".to_string(),
+            path: "https://example.invalid/mvs.json".to_string(),
+            arch: 1,
+            min_prot: 1,
+            max_prot: None,
+        });
+        assert!(manifest.validate().is_err());
+
+        manifest.requires[0].path = "vendor/upstream".to_string();
+        manifest.requires[0].max_prot = Some(0);
+        assert!(manifest.validate().is_err());
+
+        manifest.requires[0].max_prot = Some(2);
         assert!(manifest.validate().is_ok());
     }
 
@@ -1680,6 +1753,7 @@ mod tests {
 
                 symbol_id: String::new(),
             }],
+            ..Evidence::default()
         };
 
         let diff = evidence.semantic_diff(
@@ -1861,6 +1935,7 @@ mod tests {
                     symbol_id: String::new(),
                 },
             ],
+            ..Evidence::default()
         };
 
         let canonical = evidence.canonicalized();
@@ -1995,6 +2070,7 @@ mod tests {
                 "src/api.ts",
                 "ts/js:function login(username: string): string",
             )],
+            ..Evidence::default()
         };
         let moved = previous.semantic_diff(
             &[],
@@ -2027,6 +2103,7 @@ mod tests {
                 "src/api.ts",
                 "ts/js:function login(username: string): string",
             )],
+            ..Evidence::default()
         };
 
         let parameters = previous.semantic_diff(
@@ -2074,6 +2151,7 @@ mod tests {
                 "src/api.ts",
                 "ts/js:function login(user: string): void",
             )],
+            ..Evidence::default()
         };
         let diff = previous.semantic_diff(
             &[],

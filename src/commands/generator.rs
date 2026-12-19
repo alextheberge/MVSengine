@@ -38,6 +38,8 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
     })?;
     let previous_identity = manifest.identity.mvs.clone();
     let previous_evidence = manifest.evidence.clone();
+    let previous_policy_hash = manifest.evidence.policy_hash.clone();
+    let previous_applied_policy = manifest.evidence.applied_policy.clone();
 
     apply_scan_policy_overrides(&mut manifest, args);
 
@@ -73,6 +75,13 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
 
     let ai_schema_changed =
         !ai_schema_hash.is_empty() && manifest.ai_contract.tool_schema_hash != ai_schema_hash;
+    let policy_rebaseline = mvs_core::policy::automatic_rebaseline(
+        &previous_policy_hash,
+        previous_applied_policy.as_ref(),
+        &manifest.scan_policy,
+        &inventory_diff,
+        ai_schema_changed,
+    );
     let decision = mvs_core::decision::decide(mvs_core::decision::DecisionInput {
         diff: &inventory_diff,
         ai_schema_changed,
@@ -80,7 +89,7 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
         arch_reason: args.arch_reason.as_deref(),
         prot_break: args.prot_break,
         prot_reason: args.prot_reason.as_deref(),
-        rebaseline: args.rebaseline,
+        rebaseline: args.rebaseline || policy_rebaseline,
         bump_fix: args.fix,
         auto_fix: args.auto_fix,
     });
@@ -102,6 +111,8 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
     manifest.evidence.feature_inventory = feature_inventory;
     manifest.evidence.protocol_inventory = protocol_inventory;
     manifest.evidence.public_api_inventory = public_api_inventory;
+    manifest.evidence.policy_hash = mvs_core::policy::hash_scan_policy(&manifest.scan_policy);
+    manifest.evidence.applied_policy = Some(manifest.scan_policy.clone());
 
     if !ai_schema_hash.is_empty() {
         manifest.ai_contract.tool_schema_hash = ai_schema_hash;

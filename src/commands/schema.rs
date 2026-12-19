@@ -29,8 +29,8 @@ pub fn run(args: SchemaArgs) -> i32 {
 
 /// Canonical JSON Schema for mvs.json (schema version 3).
 ///
-/// Four-axis identity: ARCH.FEAT.PROT.FIX-CONT. The document shape matches
-/// schema v2. Publication rules are the part that changed. Keep in sync with
+/// Four-axis identity: ARCH.FEAT.PROT.FIX-CONT. Evidence may record the scan
+/// policy, and `requires` lists upstream manifests. Keep in sync with
 /// `Manifest`.
 pub const MVS_JSON_SCHEMA_V3: &str = r##"{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -71,6 +71,12 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
           "minLength": 1
         }
       }
+    },
+    "requires": {
+      "type": "array",
+      "description": "Upstream manifests this project checks. Each path is a local file or a directory that contains mvs.json.",
+      "items": { "$ref": "#/$defs/requirement" },
+      "default": []
     },
     "compatibility": {
       "type": "object",
@@ -243,6 +249,14 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
           "items": { "$ref": "#/$defs/publicApiSnapshot" },
           "description": "Sorted public API symbol/file pairs from the last crawl.",
           "default": []
+        },
+        "policy_hash": {
+          "type": "string",
+          "description": "Hash of the scan policy that produced this evidence."
+        },
+        "applied_policy": {
+          "type": "object",
+          "description": "Scan policy that produced this evidence."
         }
       }
     },
@@ -254,6 +268,27 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
     }
   },
   "$defs": {
+    "requirement": {
+      "type": "object",
+      "description": "One upstream package and the ARCH/PROT window it must satisfy.",
+      "required": ["name", "path", "arch", "min_prot"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Local file or directory. A directory is read as path/mvs.json."
+        },
+        "arch": { "type": "integer", "minimum": 0 },
+        "min_prot": { "type": "integer", "minimum": 0 },
+        "max_prot": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Inclusive upper PROT bound. Omit for no upper bound."
+        }
+      }
+    },
     "protocolRange": {
       "type": "object",
       "description": "Inclusive protocol version range.",

@@ -560,6 +560,7 @@ fn crawl_tag(root: &Path, tag: &str, scan_policy: &ScanPolicy) -> Result<Evidenc
         feature_inventory,
         protocol_inventory,
         public_api_inventory,
+        ..Evidence::default()
     })
 }
 
