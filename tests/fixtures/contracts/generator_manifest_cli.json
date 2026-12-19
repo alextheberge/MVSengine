@@ -50,27 +50,33 @@
     "public_api_inventory": [
       {
         "file": "src/api.ts",
-        "signature": "ts/js:const buildSession"
+        "signature": "ts/js:const buildSession",
+        "symbol_id": "ts/js:const buildSession"
       },
       {
         "file": "src/api.ts",
-        "signature": "ts/js:function login(username: string, password: string): Promise<string>"
+        "signature": "ts/js:function login(username: string, password: string): Promise<string>",
+        "symbol_id": "ts/js:function login(username: string, password: string)"
       },
       {
         "file": "src/api.ts",
-        "signature": "ts/js:interface Session"
+        "signature": "ts/js:interface Session",
+        "symbol_id": "ts/js:interface Session"
       },
       {
         "file": "src/lib.rs",
-        "signature": "rust:fn handshake(version: u32) -> bool"
+        "signature": "rust:fn handshake(version: u32) -> bool",
+        "symbol_id": "rust:fn handshake(version: u32)"
       },
       {
         "file": "src/lib.rs",
-        "signature": "rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool"
+        "signature": "rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool",
+        "symbol_id": "rust:impl-fn HostAdapter::connect(&self, target: &str)"
       },
       {
         "file": "src/lib.rs",
-        "signature": "rust:struct HostAdapter"
+        "signature": "rust:struct HostAdapter",
+        "symbol_id": "rust:struct HostAdapter"
       }
     ]
   },
@@ -103,27 +109,33 @@
         "public_api_added": [
           {
             "file": "src/api.ts",
-            "signature": "ts/js:const buildSession"
+            "signature": "ts/js:const buildSession",
+            "symbol_id": "ts/js:const buildSession"
           },
           {
             "file": "src/api.ts",
-            "signature": "ts/js:function login(username: string, password: string): Promise<string>"
+            "signature": "ts/js:function login(username: string, password: string): Promise<string>",
+            "symbol_id": "ts/js:function login(username: string, password: string)"
           },
           {
             "file": "src/api.ts",
-            "signature": "ts/js:interface Session"
+            "signature": "ts/js:interface Session",
+            "symbol_id": "ts/js:interface Session"
           },
           {
             "file": "src/lib.rs",
-            "signature": "rust:fn handshake(version: u32) -> bool"
+            "signature": "rust:fn handshake(version: u32) -> bool",
+            "symbol_id": "rust:fn handshake(version: u32)"
           },
           {
             "file": "src/lib.rs",
-            "signature": "rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool"
+            "signature": "rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool",
+            "symbol_id": "rust:impl-fn HostAdapter::connect(&self, target: &str)"
           },
           {
             "file": "src/lib.rs",
-            "signature": "rust:struct HostAdapter"
+            "signature": "rust:struct HostAdapter",
+            "symbol_id": "rust:struct HostAdapter"
           }
         ]
       },

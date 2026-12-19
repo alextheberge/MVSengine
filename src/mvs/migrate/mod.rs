@@ -544,6 +544,8 @@ fn crawl_tag(root: &Path, tag: &str, scan_policy: &ScanPolicy) -> Result<Evidenc
         .map(|signature| PublicApiSnapshot {
             file: signature.file.clone(),
             signature: signature.signature.clone(),
+
+            symbol_id: String::new(),
         })
         .collect();
     raw_public_api.sort();

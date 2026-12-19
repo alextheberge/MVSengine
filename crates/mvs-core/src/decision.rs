@@ -134,6 +134,13 @@ fn apply_inventory_rules(decision: &mut AxisDecision, diff: &InventoryDiff) {
             join_public_api(&diff.public_api.removed)
         ));
     }
+    if !diff.public_api.changed.is_empty() {
+        decision.prot_increment = 1;
+        decision.reasons.push(format!(
+            "Protocol incremented due to public API signature changes: {}.",
+            join_public_api_changes(&diff.public_api.changed)
+        ));
+    }
 }
 
 fn join_public_api(items: &[PublicApiSnapshot]) -> String {
@@ -144,15 +151,34 @@ fn join_public_api(items: &[PublicApiSnapshot]) -> String {
         .join(", ")
 }
 
+fn join_public_api_changes(items: &[crate::manifest::PublicApiChange]) -> String {
+    items
+        .iter()
+        .map(|item| {
+            format!(
+                "{}|{} -> {}|{}",
+                item.previous.file,
+                item.previous.signature,
+                item.current.file,
+                item.current.signature
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::{PublicApiInventoryDiff, PublicApiSnapshot, StringInventoryDiff};
+    use crate::manifest::{
+        PublicApiChange, PublicApiInventoryDiff, PublicApiSnapshot, StringInventoryDiff,
+    };
 
     fn snapshot(file: &str, signature: &str) -> PublicApiSnapshot {
         PublicApiSnapshot {
             file: file.to_string(),
             signature: signature.to_string(),
+            symbol_id: String::new(),
         }
     }
 
@@ -161,7 +187,11 @@ mod tests {
         removed: Vec<PublicApiSnapshot>,
     ) -> InventoryDiff {
         InventoryDiff {
-            public_api: PublicApiInventoryDiff { added, removed },
+            public_api: PublicApiInventoryDiff {
+                added,
+                removed,
+                changed: Vec::new(),
+            },
             ..InventoryDiff::default()
         }
     }
@@ -234,6 +264,31 @@ mod tests {
         assert_eq!(decision.feat_increment, 1);
         assert_eq!(decision.prot_increment, 0);
         assert!(!decision.breaking);
+    }
+
+    #[test]
+    fn signature_change_requests_prot_and_not_feat() {
+        let diff = InventoryDiff {
+            public_api: PublicApiInventoryDiff {
+                added: Vec::new(),
+                removed: Vec::new(),
+                changed: vec![PublicApiChange {
+                    symbol_id: "ts/js:function login".to_string(),
+                    previous: snapshot("src/api.ts", "ts/js:function login(user: string): void"),
+                    current: snapshot(
+                        "src/api.ts",
+                        "ts/js:function login(user: string, force: boolean): void",
+                    ),
+                }],
+            },
+            ..InventoryDiff::default()
+        };
+        let decision = decide(input(&diff));
+        assert_eq!(decision.prot_increment, 1);
+        assert_eq!(decision.feat_increment, 0);
+        assert!(decision.breaking);
+        assert_eq!(decision.classification.public_api_changed.len(), 1);
+        assert!(decision.classification.public_api_added.is_empty());
     }
 
     #[test]

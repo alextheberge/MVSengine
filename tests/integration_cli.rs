@@ -376,6 +376,179 @@ fn addition_keeps_protocol_and_removal_raises_the_floor() {
 }
 
 #[test]
+fn file_move_keeps_protocol_and_parameter_change_raises_the_floor() {
+    let temp = TempWorkspace::new();
+    let (project_root, manifest_path) = generator_fixture_workspace(&temp);
+    let root = project_root.to_str().expect("non-utf8 path");
+    let manifest = manifest_path.to_str().expect("non-utf8 path");
+
+    let generate = |label: &str| {
+        binary_cmd()
+            .args([
+                "generate",
+                "--root",
+                root,
+                "--manifest",
+                manifest,
+                "--context",
+                "cli",
+            ])
+            .assert()
+            .success();
+        serde_json::from_str::<Value>(
+            &fs::read_to_string(&manifest_path).unwrap_or_else(|_| panic!("{label} manifest")),
+        )
+        .unwrap_or_else(|_| panic!("{label} manifest json"))
+    };
+
+    let initial = generate("initial");
+    assert_eq!(initial["identity"]["prot"], 0);
+
+    let api_file = project_root.join("src/api.ts");
+    let source = fs::read_to_string(&api_file).expect("failed to read API file");
+    let mut kept = Vec::new();
+    let mut moved = Vec::new();
+    let mut moving = false;
+    for line in source.lines() {
+        if line.starts_with("export function login") {
+            moving = true;
+        }
+        if moving {
+            moved.push(line);
+            if line == "}" {
+                moving = false;
+            }
+        } else {
+            kept.push(line);
+        }
+    }
+    assert!(!moved.is_empty(), "login function should move");
+    fs::write(&api_file, format!("{}\n", kept.join("\n"))).expect("failed to rewrite api.ts");
+    fs::write(
+        project_root.join("src/session.ts"),
+        format!("{}\n", moved.join("\n")),
+    )
+    .expect("failed to write moved function");
+
+    let after_move = generate("move");
+    assert_eq!(after_move["identity"]["mvs"], initial["identity"]["mvs"]);
+    assert_eq!(after_move["identity"]["prot"], 0);
+    assert_eq!(after_move["compatibility"]["host_range"]["min_prot"], 0);
+
+    let session_path = project_root.join("src/session.ts");
+    let session = fs::read_to_string(&session_path).expect("failed to read moved function");
+    let changed = session.replace(
+        "login(username: string, password: string)",
+        "login(username: string, password: string, force: boolean)",
+    );
+    assert_ne!(session, changed);
+    fs::write(&session_path, changed).expect("failed to change parameters");
+
+    let after_change = generate("parameter");
+    assert_eq!(
+        after_change["identity"]["feat"],
+        initial["identity"]["feat"]
+    );
+    assert_eq!(after_change["identity"]["prot"], 1);
+    assert_eq!(after_change["identity"]["fix"], 1);
+    assert_eq!(after_change["compatibility"]["host_range"]["min_prot"], 1);
+    let reasons = after_change["history"]
+        .as_array()
+        .and_then(|entries| entries.last())
+        .map(|entry| entry["reasons"].to_string())
+        .unwrap_or_default();
+    assert!(reasons.contains("signature changes"));
+    assert!(!reasons.contains("public API additions"));
+}
+
+#[test]
+fn legacy_inventory_without_symbol_id_does_not_bump() {
+    let temp = TempWorkspace::new();
+    let (project_root, manifest_path) = generator_fixture_workspace(&temp);
+    let root = project_root.to_str().expect("non-utf8 path");
+    let manifest = manifest_path.to_str().expect("non-utf8 path");
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+        ])
+        .assert()
+        .success();
+
+    let mut payload: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read generated manifest"),
+    )
+    .expect("generated manifest json");
+    let identity = payload["identity"]["mvs"].clone();
+    strip_symbol_ids(&mut payload);
+    fs::write(
+        &manifest_path,
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&payload).expect("serialize")
+        ),
+    )
+    .expect("failed to write legacy manifest");
+
+    binary_cmd()
+        .args(["lint", "--root", root, "--manifest", manifest])
+        .assert()
+        .success();
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+        ])
+        .assert()
+        .success();
+
+    let rewritten: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read rewritten manifest"),
+    )
+    .expect("rewritten manifest json");
+    assert_eq!(rewritten["identity"]["mvs"], identity);
+    assert_eq!(rewritten["identity"]["prot"], payload["identity"]["prot"]);
+    let inventory = rewritten["evidence"]["public_api_inventory"]
+        .as_array()
+        .expect("inventory");
+    assert!(!inventory.is_empty());
+    assert!(inventory
+        .iter()
+        .all(|item| item["symbol_id"].as_str().is_some_and(|id| !id.is_empty())));
+}
+
+fn strip_symbol_ids(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            if map.contains_key("file") && map.contains_key("signature") {
+                map.remove("symbol_id");
+            }
+            for child in map.values_mut() {
+                strip_symbol_ids(child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                strip_symbol_ids(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
 fn watch_once_remediates_manifest_drift() {
     let temp = TempWorkspace::new();
     let (project_root, manifest_path) = generator_fixture_workspace(&temp);

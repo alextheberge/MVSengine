@@ -1009,6 +1009,8 @@ mod tests {
         base.evidence.public_api_inventory = vec![PublicApiSnapshot {
             file: "src/api.ts".to_string(),
             signature: "ts/js:function login(username: string): Promise<string>".to_string(),
+
+            symbol_id: String::new(),
         }];
 
         let mut target = base.clone();
@@ -1051,6 +1053,8 @@ mod tests {
             .push(PublicApiSnapshot {
                 file: "src/api.ts".to_string(),
                 signature: "ts/js:interface Session".to_string(),
+
+                symbol_id: String::new(),
             });
 
         let comparison = compare_manifests(&base, &target);
@@ -1074,6 +1078,8 @@ mod tests {
             vec![PublicApiSnapshot {
                 file: "src/api.ts".to_string(),
                 signature: "ts/js:interface Session".to_string(),
+
+                symbol_id: String::new(),
             }]
         );
     }

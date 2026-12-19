@@ -367,6 +367,8 @@ pub struct HistoryClassification {
     pub public_api_added: Vec<PublicApiSnapshot>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub public_api_removed: Vec<PublicApiSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub public_api_changed: Vec<PublicApiChange>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub rebaseline: bool,
 }
@@ -383,6 +385,7 @@ impl HistoryClassification {
             && self.protocols_removed.is_empty()
             && self.public_api_added.is_empty()
             && self.public_api_removed.is_empty()
+            && self.public_api_changed.is_empty()
             && !self.rebaseline
     }
 
@@ -394,6 +397,7 @@ impl HistoryClassification {
             protocols_removed: diff.protocols.removed.clone(),
             public_api_added: diff.public_api.added.clone(),
             public_api_removed: diff.public_api.removed.clone(),
+            public_api_changed: diff.public_api.changed.clone(),
             rebaseline: false,
         }
     }
@@ -403,6 +407,9 @@ impl HistoryClassification {
 pub struct PublicApiSnapshot {
     pub file: String,
     pub signature: String,
+    /// Derived from the signature. Empty on a legacy row; comparison derives it again.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub symbol_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Default, Eq, PartialEq)]
@@ -422,6 +429,15 @@ pub struct StringInventoryDiff {
 pub struct PublicApiInventoryDiff {
     pub added: Vec<PublicApiSnapshot>,
     pub removed: Vec<PublicApiSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<PublicApiChange>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
+pub struct PublicApiChange {
+    pub symbol_id: String,
+    pub previous: PublicApiSnapshot,
+    pub current: PublicApiSnapshot,
 }
 
 #[derive(Debug, Clone, Serialize, Eq, PartialEq)]
@@ -887,7 +903,7 @@ impl StringInventoryDiff {
 
 impl PublicApiInventoryDiff {
     pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.removed.is_empty()
+        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
     }
 }
 
@@ -911,27 +927,294 @@ fn diff_public_api(
     previous: &[PublicApiSnapshot],
     current: &[PublicApiSnapshot],
 ) -> PublicApiInventoryDiff {
-    let previous_set: BTreeSet<&PublicApiSnapshot> = previous.iter().collect();
-    let current_set: BTreeSet<&PublicApiSnapshot> = current.iter().collect();
-
-    PublicApiInventoryDiff {
-        added: current_set
-            .difference(&previous_set)
-            .map(|item| (*item).clone())
-            .collect(),
-        removed: previous_set
-            .difference(&current_set)
-            .map(|item| (*item).clone())
-            .collect(),
+    let mut previous_groups: BTreeMap<String, Vec<&PublicApiSnapshot>> = BTreeMap::new();
+    let mut current_groups: BTreeMap<String, Vec<&PublicApiSnapshot>> = BTreeMap::new();
+    for item in previous {
+        let (key, _) = symbol_identity(&item.signature);
+        previous_groups.entry(key).or_default().push(item);
     }
+    for item in current {
+        let (key, _) = symbol_identity(&item.signature);
+        current_groups.entry(key).or_default().push(item);
+    }
+
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    let mut changed = Vec::new();
+    let keys: BTreeSet<String> = previous_groups
+        .keys()
+        .chain(current_groups.keys())
+        .cloned()
+        .collect();
+    for key in keys {
+        let previous_items = previous_groups.remove(&key).unwrap_or_default();
+        let current_items = current_groups.remove(&key).unwrap_or_default();
+        if previous_items.is_empty() {
+            added.extend(current_items.into_iter().cloned());
+            continue;
+        }
+        if current_items.is_empty() {
+            removed.extend(previous_items.into_iter().cloned());
+            continue;
+        }
+        pair_symbol_group(
+            &key,
+            previous_items,
+            current_items,
+            &mut added,
+            &mut removed,
+            &mut changed,
+        );
+    }
+
+    added.sort();
+    removed.sort();
+    changed.sort();
+    PublicApiInventoryDiff {
+        added,
+        removed,
+        changed,
+    }
+}
+
+fn pair_symbol_group(
+    key: &str,
+    previous: Vec<&PublicApiSnapshot>,
+    current: Vec<&PublicApiSnapshot>,
+    added: &mut Vec<PublicApiSnapshot>,
+    removed: &mut Vec<PublicApiSnapshot>,
+    changed: &mut Vec<PublicApiChange>,
+) {
+    let mut previous_by_id: BTreeMap<String, Vec<&PublicApiSnapshot>> = BTreeMap::new();
+    let mut current_by_id: BTreeMap<String, Vec<&PublicApiSnapshot>> = BTreeMap::new();
+    for item in previous {
+        let (_, symbol_id) = symbol_identity(&item.signature);
+        previous_by_id.entry(symbol_id).or_default().push(item);
+    }
+    for item in current {
+        let (_, symbol_id) = symbol_identity(&item.signature);
+        current_by_id.entry(symbol_id).or_default().push(item);
+    }
+
+    let mut previous_unpaired = Vec::new();
+    let mut current_unpaired = Vec::new();
+    let ids: BTreeSet<String> = previous_by_id
+        .keys()
+        .chain(current_by_id.keys())
+        .cloned()
+        .collect();
+    for symbol_id in ids {
+        let mut previous_items = previous_by_id.remove(&symbol_id).unwrap_or_default();
+        let mut current_items = current_by_id.remove(&symbol_id).unwrap_or_default();
+        sort_snapshot_refs(&mut previous_items);
+        sort_snapshot_refs(&mut current_items);
+
+        let mut current_used = vec![false; current_items.len()];
+        let mut previous_left = Vec::new();
+        for item in previous_items {
+            if let Some(index) = current_items.iter().enumerate().position(|(index, other)| {
+                !current_used[index] && other.signature == item.signature
+            }) {
+                current_used[index] = true;
+            } else {
+                previous_left.push(item);
+            }
+        }
+        let current_left: Vec<&PublicApiSnapshot> = current_items
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| !current_used[*index])
+            .map(|(_, item)| item)
+            .collect();
+
+        let paired = previous_left.len().min(current_left.len());
+        for index in 0..paired {
+            changed.push(PublicApiChange {
+                symbol_id: symbol_id.clone(),
+                previous: previous_left[index].clone(),
+                current: current_left[index].clone(),
+            });
+        }
+        previous_unpaired.extend(previous_left.into_iter().skip(paired));
+        current_unpaired.extend(current_left.into_iter().skip(paired));
+    }
+
+    sort_snapshot_refs(&mut previous_unpaired);
+    sort_snapshot_refs(&mut current_unpaired);
+    let paired = previous_unpaired.len().min(current_unpaired.len());
+    for index in 0..paired {
+        changed.push(PublicApiChange {
+            symbol_id: key.to_string(),
+            previous: previous_unpaired[index].clone(),
+            current: current_unpaired[index].clone(),
+        });
+    }
+    removed.extend(previous_unpaired.into_iter().skip(paired).cloned());
+    added.extend(current_unpaired.into_iter().skip(paired).cloned());
+}
+
+fn sort_snapshot_refs(items: &mut [&PublicApiSnapshot]) {
+    items
+        .sort_by(|left, right| (&left.file, &left.signature).cmp(&(&right.file, &right.signature)));
+}
+
+/// `symbol_key` is `{lang}:{kind} {name}` without parameters or a return type.
+/// `symbol_id` appends the parameter list when the signature has one, so overloads differ.
+pub(crate) fn symbol_identity(signature: &str) -> (String, String) {
+    let signature = signature.trim();
+    let Some((language, body)) = signature.split_once(':') else {
+        return (signature.to_string(), signature.to_string());
+    };
+    let Some((kind, rest)) = split_first_token(body.trim()) else {
+        let key = format!("{language}:");
+        return (key.clone(), key);
+    };
+
+    let (kind, rest) = normalize_declaration(kind, rest);
+    if is_reexport(kind, rest) {
+        let key = signature.to_string();
+        return (key.clone(), key);
+    }
+
+    let (name, params) = match split_name_and_params(rest) {
+        (name, Some(params)) => {
+            let name = strip_trailing_generics(name.trim());
+            (name.trim().to_string(), Some(params.trim().to_string()))
+        }
+        (name, None) => (plain_name(name).to_string(), None),
+    };
+    let key = if name.is_empty() {
+        format!("{language}:{kind}")
+    } else {
+        format!("{language}:{kind} {name}")
+    };
+    let symbol_id = match params {
+        Some(params) => format!("{key}({params})"),
+        None => key.clone(),
+    };
+    (key, symbol_id)
+}
+
+fn normalize_declaration<'a>(mut kind: &'a str, mut rest: &'a str) -> (&'a str, &'a str) {
+    while let Some((next, remaining)) = split_first_token(rest) {
+        if matches!(next, "default" | "async" | "unsafe") {
+            rest = remaining;
+            continue;
+        }
+        if kind == "export"
+            && matches!(
+                next,
+                "function" | "class" | "const" | "interface" | "enum" | "type" | "let" | "var"
+            )
+        {
+            kind = next;
+            rest = remaining;
+            continue;
+        }
+        if matches!(kind, "fn" | "function" | "impl-fn" | "trait-fn" | "def")
+            && matches!(next, "const")
+        {
+            rest = remaining;
+            continue;
+        }
+        break;
+    }
+    (kind, rest)
+}
+
+fn is_reexport(kind: &str, rest: &str) -> bool {
+    let rest = rest.trim_start();
+    kind == "from" || rest.starts_with('*') || rest.starts_with('{') || rest.starts_with("from ")
+}
+
+fn plain_name(rest: &str) -> &str {
+    let token = split_first_token(rest)
+        .map(|(token, _)| token)
+        .unwrap_or(rest);
+    let token = token.split('=').next().unwrap_or(token);
+    token.trim().trim_end_matches(':').trim()
+}
+
+fn split_name_and_params(rest: &str) -> (&str, Option<&str>) {
+    let mut angle = 0i32;
+    for (index, character) in rest.char_indices() {
+        match character {
+            '<' => angle += 1,
+            '>' if angle > 0 && !preceded_by_dash(rest, index) => angle -= 1,
+            '(' if angle == 0 => {
+                let name = &rest[..index];
+                let params = take_balanced_parens(&rest[index + character.len_utf8()..]);
+                return (name, params);
+            }
+            _ => {}
+        }
+    }
+    (rest, None)
+}
+
+fn take_balanced_parens(after_open: &str) -> Option<&str> {
+    let mut depth = 1i32;
+    for (index, character) in after_open.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&after_open[..index]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn strip_trailing_generics(name: &str) -> &str {
+    let name = name.trim();
+    if !name.ends_with('>') {
+        return name;
+    }
+    let chars: Vec<(usize, char)> = name.char_indices().collect();
+    let mut depth = 0i32;
+    for (position, (index, character)) in chars.iter().enumerate().rev() {
+        match character {
+            '>' if position == 0 || chars[position - 1].1 != '-' => depth += 1,
+            '<' if depth > 0 => {
+                depth -= 1;
+                if depth == 0 {
+                    return name[..*index].trim_end();
+                }
+            }
+            _ => {}
+        }
+    }
+    name
+}
+
+fn preceded_by_dash(text: &str, index: usize) -> bool {
+    text.as_bytes().get(index.wrapping_sub(1)) == Some(&b'-')
+}
+
+fn split_first_token(input: &str) -> Option<(&str, &str)> {
+    let input = input.trim_start();
+    if input.is_empty() {
+        return None;
+    }
+    let end = input.find(char::is_whitespace).unwrap_or(input.len());
+    Some((&input[..end], input[end..].trim_start()))
 }
 
 fn canonicalize_public_api_inventory(inventory: &[PublicApiSnapshot]) -> Vec<PublicApiSnapshot> {
     let mut canonical: Vec<PublicApiSnapshot> = inventory
         .iter()
-        .map(|item| PublicApiSnapshot {
-            file: normalize_policy_path(&item.file),
-            signature: canonicalize_public_api_signature(&item.signature),
+        .map(|item| {
+            let signature = canonicalize_public_api_signature(&item.signature);
+            let (_, symbol_id) = symbol_identity(&signature);
+            PublicApiSnapshot {
+                file: normalize_policy_path(&item.file),
+                signature,
+                symbol_id,
+            }
         })
         .collect();
     canonical.sort();
@@ -1394,6 +1677,8 @@ mod tests {
             public_api_inventory: vec![PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:fn login(user:String)".to_string(),
+
+                symbol_id: String::new(),
             }],
         };
 
@@ -1406,6 +1691,8 @@ mod tests {
             &[PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:fn rotate_token(token:String)".to_string(),
+
+                symbol_id: String::new(),
             }],
         );
 
@@ -1557,15 +1844,21 @@ mod tests {
                 PublicApiSnapshot {
                     file: "./src/cli.rs".to_string(),
                     signature: "rust:fn fn run() -> i32".to_string(),
+
+                    symbol_id: String::new(),
                 },
                 PublicApiSnapshot {
                     file: "src/lib.rs".to_string(),
                     signature: "rust:impl-fn HostAdapter::fn connect(& self, target:&str) -> bool"
                         .to_string(),
+
+                    symbol_id: String::new(),
                 },
                 PublicApiSnapshot {
                     file: "src/lib.rs".to_string(),
                     signature: "rust:const DEFAULT_PROFILE_ID:&str".to_string(),
+
+                    symbol_id: String::new(),
                 },
             ],
         };
@@ -1596,36 +1889,52 @@ mod tests {
             PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:const QUIT_CONFIRM_TITLE:&str".to_string(),
+
+                symbol_id: String::new(),
             },
             PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:const QUIT_CONFIRM_MESSAGE:&str".to_string(),
+
+                symbol_id: String::new(),
             },
             PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:const DEFAULT_PROFILE_ID:&str".to_string(),
+
+                symbol_id: String::new(),
             },
             PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:const DEFAULT_APP_DATA_JSON:&str".to_string(),
+
+                symbol_id: String::new(),
             },
         ];
         let spaced = vec![
             PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:const QUIT_CONFIRM_TITLE: &str".to_string(),
+
+                symbol_id: String::new(),
             },
             PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:const QUIT_CONFIRM_MESSAGE: &str".to_string(),
+
+                symbol_id: String::new(),
             },
             PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:const DEFAULT_PROFILE_ID: &str".to_string(),
+
+                symbol_id: String::new(),
             },
             PublicApiSnapshot {
                 file: "src/lib.rs".to_string(),
                 signature: "rust:const DEFAULT_APP_DATA_JSON: &str".to_string(),
+
+                symbol_id: String::new(),
             },
         ];
 
@@ -1637,5 +1946,148 @@ mod tests {
         assert!(from_compact
             .iter()
             .all(|item| item.signature.contains(": &str") && !item.signature.contains(":&str")));
+    }
+
+    fn api(file: &str, signature: &str) -> PublicApiSnapshot {
+        PublicApiSnapshot {
+            file: file.to_string(),
+            signature: signature.to_string(),
+            symbol_id: String::new(),
+        }
+    }
+
+    #[test]
+    fn symbol_identity_ignores_parameters_return_type_and_generics() {
+        let (key, symbol_id) =
+            super::symbol_identity("rust:fn call<F: Fn(i32) -> i32>(f: F) -> i32 where F: Clone");
+        assert_eq!(key, "rust:fn call");
+        assert_eq!(symbol_id, "rust:fn call(f: F)");
+
+        let (key, symbol_id) = super::symbol_identity(
+            "ts/js:function login(username: string, password: string): Promise<string>",
+        );
+        assert_eq!(key, "ts/js:function login");
+        assert_eq!(
+            symbol_id,
+            "ts/js:function login(username: string, password: string)"
+        );
+
+        let (key, symbol_id) = super::symbol_identity("rust:const DEFAULT_PROFILE_ID: &str");
+        assert_eq!(key, "rust:const DEFAULT_PROFILE_ID");
+        assert_eq!(symbol_id, key);
+
+        let (key, symbol_id) = super::symbol_identity(
+            "ts/js:export default async function boot(target: string): void",
+        );
+        assert_eq!(key, "ts/js:function boot");
+        assert_eq!(symbol_id, "ts/js:function boot(target: string)");
+    }
+
+    #[test]
+    fn file_move_and_legacy_rows_do_not_change_the_public_api() {
+        let previous = Evidence {
+            feature_hash: String::new(),
+            protocol_hash: String::new(),
+            public_api_hash: String::new(),
+            feature_inventory: Vec::new(),
+            protocol_inventory: Vec::new(),
+            public_api_inventory: vec![api(
+                "src/api.ts",
+                "ts/js:function login(username: string): string",
+            )],
+        };
+        let moved = previous.semantic_diff(
+            &[],
+            &[],
+            &[api(
+                "src/session.ts",
+                "ts/js:function login(username: string): string",
+            )],
+        );
+        assert!(moved.public_api.is_empty());
+
+        let mut recorded = api(
+            "src/session.ts",
+            "ts/js:function login(username: string): string",
+        );
+        recorded.symbol_id = "ts/js:function login(username: string)".to_string();
+        let paired = previous.semantic_diff(&[], &[], &[recorded]);
+        assert!(paired.public_api.is_empty());
+    }
+
+    #[test]
+    fn parameter_and_return_changes_are_not_added_and_removed() {
+        let previous = Evidence {
+            feature_hash: String::new(),
+            protocol_hash: String::new(),
+            public_api_hash: String::new(),
+            feature_inventory: Vec::new(),
+            protocol_inventory: Vec::new(),
+            public_api_inventory: vec![api(
+                "src/api.ts",
+                "ts/js:function login(username: string): string",
+            )],
+        };
+
+        let parameters = previous.semantic_diff(
+            &[],
+            &[],
+            &[api(
+                "src/api.ts",
+                "ts/js:function login(username: string, force: boolean): string",
+            )],
+        );
+        assert!(parameters.public_api.added.is_empty());
+        assert!(parameters.public_api.removed.is_empty());
+        assert_eq!(parameters.public_api.changed.len(), 1);
+        assert_eq!(
+            parameters.public_api.changed[0].symbol_id,
+            "ts/js:function login"
+        );
+
+        let returned = previous.semantic_diff(
+            &[],
+            &[],
+            &[api(
+                "src/api.ts",
+                "ts/js:function login(username: string): boolean",
+            )],
+        );
+        assert!(returned.public_api.added.is_empty());
+        assert!(returned.public_api.removed.is_empty());
+        assert_eq!(returned.public_api.changed.len(), 1);
+        assert_eq!(
+            returned.public_api.changed[0].symbol_id,
+            "ts/js:function login(username: string)"
+        );
+    }
+
+    #[test]
+    fn an_added_overload_stays_an_addition() {
+        let previous = Evidence {
+            feature_hash: String::new(),
+            protocol_hash: String::new(),
+            public_api_hash: String::new(),
+            feature_inventory: Vec::new(),
+            protocol_inventory: Vec::new(),
+            public_api_inventory: vec![api(
+                "src/api.ts",
+                "ts/js:function login(user: string): void",
+            )],
+        };
+        let diff = previous.semantic_diff(
+            &[],
+            &[],
+            &[
+                api("src/api.ts", "ts/js:function login(user: string): void"),
+                api(
+                    "src/api.ts",
+                    "ts/js:function login(user: string, force: boolean): void",
+                ),
+            ],
+        );
+        assert!(diff.public_api.removed.is_empty());
+        assert!(diff.public_api.changed.is_empty());
+        assert_eq!(diff.public_api.added.len(), 1);
     }
 }

@@ -67,14 +67,15 @@ The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is with
 | Diff | Axes | Ranges |
 |---|---|---|
 | Public symbols added, none removed or changed | `FEAT + 1`. `PROT` unchanged | Widen `max_prot` up to the current `PROT`. Floor stays |
-| Symbol removed, or the same file's signature replaced | `PROT + 1`, and `FIX + 1` when `FEAT` did not move | Floor becomes the new `PROT` unless `--backwards-compatible N` |
+| Symbol removed, or the same symbol with a different signature | `PROT + 1`, and `FIX + 1` when `FEAT` did not move | Floor becomes the new `PROT` unless `--backwards-compatible N` |
+| Same symbol and signature, file path changed | No axis | Unchanged |
 | `@mvs-feature` name added | `FEAT + 1` | Unchanged |
 | `@mvs-feature` or `@mvs-protocol` name removed | `PROT + 1` | Floor raises |
 | New `@mvs-protocol` name, signatures compatible | `FEAT + 1` | Unchanged. An unseen break is `--prot-break` |
 | AI schema hash changed, schema not yet parsed | `PROT + 1` | Floor raises |
 | `--rebaseline` | No inferred axis. History reason: rebaseline. The diff is still stored | Unchanged |
 
-A file move is still a removal plus an addition, so it raises `PROT`, until `symbol_id` exists. Automatic policy attribution, data-contract inventory, a `requires` list, and a parsed AI schema are not in this change. Empty or missing values mean “legacy row”, compared by file plus signature. History classification is written when a generate records a diff. An empty classification is omitted.
+`symbol_id` is derived from the signature. The file path is metadata, so a move does not change `PROT`. A legacy row with an empty `symbol_id` is paired by deriving the id from its stored signature; when every old signature still pairs, generate does not bump. The public API hash stays `file|signature`. Automatic policy attribution, data-contract inventory, a `requires` list, and a parsed AI schema are not in this change. History classification is written when a generate records a diff. An empty classification is omitted.
 
 ## Golden fixtures
 

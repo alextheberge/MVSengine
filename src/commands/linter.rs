@@ -244,6 +244,8 @@ fn build_public_api_inventory(signatures: &[ApiSignature]) -> Vec<PublicApiSnaps
         .map(|item| PublicApiSnapshot {
             file: item.file.clone(),
             signature: item.signature.clone(),
+
+            symbol_id: String::new(),
         })
         .collect();
     inventory.sort();
@@ -314,7 +316,7 @@ fn render_explain(evidence: &LintEvidenceReport) {
     let diff = &evidence.diff;
     let has_feature_drift = !diff.features.added.is_empty() || !diff.features.removed.is_empty();
     let has_protocol_drift = !diff.protocols.added.is_empty() || !diff.protocols.removed.is_empty();
-    let has_api_drift = !diff.public_api.added.is_empty() || !diff.public_api.removed.is_empty();
+    let has_api_drift = !diff.public_api.is_empty();
 
     println!("\n--- Explanation & Remediation ---");
 
@@ -348,8 +350,23 @@ fn render_explain(evidence: &LintEvidenceReport) {
         for item in &diff.public_api.removed {
             println!("  - {}  ({})", item.signature, item.file);
         }
-        println!("  → A PROT increment is required. Run: mvs-manager generate");
-        println!("  → If this change is intentional, update host_range / extension_range in mvs.json to reflect the new protocol.");
+        for item in &diff.public_api.changed {
+            println!(
+                "  ~ {}  ({}) -> {}  ({})",
+                item.previous.signature,
+                item.previous.file,
+                item.current.signature,
+                item.current.file
+            );
+        }
+        if diff.public_api.added.is_empty() {
+            println!("  → A PROT increment is required. Run: mvs-manager generate");
+            println!("  → If this change is intentional, update host_range / extension_range in mvs.json to reflect the new protocol.");
+        } else if diff.public_api.removed.is_empty() && diff.public_api.changed.is_empty() {
+            println!("  → A FEAT increment is required. Run: mvs-manager generate");
+        } else {
+            println!("  → FEAT and PROT increments are required. Run: mvs-manager generate");
+        }
     }
 
     if !has_feature_drift && !has_protocol_drift && !has_api_drift {

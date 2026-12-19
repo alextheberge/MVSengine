@@ -230,6 +230,8 @@ fn build_public_api_inventory(signatures: &[ApiSignature]) -> Vec<PublicApiSnaps
         .map(|item| PublicApiSnapshot {
             file: item.file.clone(),
             signature: item.signature.clone(),
+
+            symbol_id: String::new(),
         })
         .collect();
     inventory.sort();
@@ -480,6 +482,23 @@ fn render_inventory_diff(diff: &InventoryDiff) {
                 .removed
                 .iter()
                 .map(|item| format!("{}|{}", item.file, item.signature))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    if !diff.public_api.changed.is_empty() {
+        println!(
+            "- Public API signatures changed: {}",
+            diff.public_api
+                .changed
+                .iter()
+                .map(|item| format!(
+                    "{}|{} -> {}|{}",
+                    item.previous.file,
+                    item.previous.signature,
+                    item.current.file,
+                    item.current.signature
+                ))
                 .collect::<Vec<_>>()
                 .join(", ")
         );

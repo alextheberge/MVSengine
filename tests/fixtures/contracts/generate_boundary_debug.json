@@ -83,7 +83,8 @@
         "added": [
           {
             "file": "src/api.ts",
-            "signature": "ts/js:function login(username: string): string"
+            "signature": "ts/js:function login(username: string): string",
+            "symbol_id": "ts/js:function login(username: string)"
           }
         ],
         "removed": []

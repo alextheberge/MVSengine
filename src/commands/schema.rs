@@ -281,7 +281,18 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
       "additionalProperties": false,
       "properties": {
         "file": { "type": "string", "description": "Project-relative source file path." },
-        "signature": { "type": "string", "description": "Canonical language-prefixed signature, e.g. 'rust:fn run() -> i32'." }
+        "signature": { "type": "string", "description": "Canonical language-prefixed signature, e.g. 'rust:fn run() -> i32'." },
+        "symbol_id": { "type": "string", "description": "Signature-derived identity. File path is not part of it. Empty on a legacy row." }
+      }
+    },
+    "publicApiChange": {
+      "type": "object",
+      "required": ["symbol_id", "previous", "current"],
+      "additionalProperties": false,
+      "properties": {
+        "symbol_id": { "type": "string" },
+        "previous": { "$ref": "#/$defs/publicApiSnapshot" },
+        "current": { "$ref": "#/$defs/publicApiSnapshot" }
       }
     },
     "historyClassification": {
@@ -294,6 +305,7 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
         "protocols_removed": { "type": "array", "items": { "type": "string" } },
         "public_api_added": { "type": "array", "items": { "$ref": "#/$defs/publicApiSnapshot" } },
         "public_api_removed": { "type": "array", "items": { "$ref": "#/$defs/publicApiSnapshot" } },
+        "public_api_changed": { "type": "array", "items": { "$ref": "#/$defs/publicApiChange" } },
         "rebaseline": { "type": "boolean" }
       }
     },

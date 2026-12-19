@@ -37,7 +37,8 @@
         "added": [
           {
             "file": "src/api.ts",
-            "signature": "ts/js:function rotateToken(token: string): string"
+            "signature": "ts/js:function rotateToken(token: string): string",
+            "symbol_id": "ts/js:function rotateToken(token: string)"
           }
         ],
         "removed": []

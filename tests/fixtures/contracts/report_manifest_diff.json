@@ -132,7 +132,8 @@
           "added": [
             {
               "file": "src/api.ts",
-              "signature": "ts/js:interface Session"
+              "signature": "ts/js:interface Session",
+              "symbol_id": "ts/js:interface Session"
             }
           ],
           "removed": []
