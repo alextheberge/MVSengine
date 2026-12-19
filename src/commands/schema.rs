@@ -221,6 +221,12 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
           "items": { "type": "string" },
           "description": "Paths to crate roots within a Rust workspace (e.g. 'crates/foo/src/lib.rs').",
           "default": []
+        },
+        "data_contract_roots": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "SQL migration, JSON Schema, protobuf, or OpenAPI files or directories hashed as data contracts.",
+          "default": []
         }
       }
     },
@@ -257,6 +263,16 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
         "applied_policy": {
           "type": "object",
           "description": "Scan policy that produced this evidence."
+        },
+        "data_contract_hash": {
+          "type": "string",
+          "description": "Hash of the data-contract inventory from the last accepted generate."
+        },
+        "data_contract_inventory": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/dataContractSnapshot" },
+          "description": "Hashed data-contract documents from the declared roots.",
+          "default": []
         }
       }
     },
@@ -308,6 +324,15 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
         "from_prot": { "type": "integer", "minimum": 0 },
         "to_prot": { "type": "integer", "minimum": 0 },
         "adapter": { "type": "string", "description": "Identifier of the adapter that bridges from_prot to to_prot." }
+      }
+    },
+    "dataContractSnapshot": {
+      "type": "object",
+      "required": ["path", "hash"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Project-relative data-contract path." },
+        "hash": { "type": "string", "description": "Content hash of the document." }
       }
     },
     "publicApiSnapshot": {

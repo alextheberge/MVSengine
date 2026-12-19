@@ -15,12 +15,14 @@ pub fn hash_scan_policy(policy: &ScanPolicy) -> String {
     let mut rust_workspace_members = policy.rust_workspace_members.clone();
     let mut public_api_includes = policy.public_api_includes.clone();
     let mut public_api_excludes = policy.public_api_excludes.clone();
+    let mut data_contract_roots = policy.data_contract_roots.clone();
     exclude_paths.sort();
     public_api_roots.sort();
     python_module_roots.sort();
     rust_workspace_members.sort();
     public_api_includes.sort();
     public_api_excludes.sort();
+    data_contract_roots.sort();
 
     hash_items([
         format!("exclude_paths={}", exclude_paths.join(",")),
@@ -56,6 +58,7 @@ pub fn hash_scan_policy(policy: &ScanPolicy) -> String {
         ),
         format!("public_api_includes={}", public_api_includes.join(",")),
         format!("public_api_excludes={}", public_api_excludes.join(",")),
+        format!("data_contract_roots={}", data_contract_roots.join(",")),
     ])
 }
 

@@ -12,6 +12,7 @@
 //! itself, since neither belongs in an embeddable core.
 
 pub mod check;
+pub mod data_contract;
 pub mod decision;
 pub mod hashing;
 pub mod manifest;

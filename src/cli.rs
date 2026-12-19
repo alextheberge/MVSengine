@@ -273,6 +273,10 @@ pub struct GenerateArgs {
     #[arg(long = "public-api-exclude", value_name = "PATTERN")]
     pub public_api_excludes: Vec<String>,
 
+    /// SQL, JSON Schema, protobuf, or OpenAPI file or directory. Repeatable.
+    #[arg(long = "data-contract-root")]
+    pub data_contract_roots: Vec<PathBuf>,
+
     #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
     pub format: OutputFormat,
 }

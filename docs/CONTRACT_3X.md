@@ -15,7 +15,7 @@ v3 is a publication-rule change. The identity shape stays `ARCH.FEAT.PROT.FIX-CO
 - A `generate` that moves no axis leaves `identity.mvs` and `history` unchanged. The schema stamp may change from v2 to v3.
 - The publication algebra in the next section.
 - `check-manifest` accepts schema v2 and schema v3. Any other `$schema` is a warning.
-- `mvs-manager schema` emits the v3 JSON Schema. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`. Evidence accepts `policy_hash` and `applied_policy`. The manifest accepts `requires`.
+- `mvs-manager schema` emits the v3 JSON Schema. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`. Evidence accepts `policy_hash`, `applied_policy`, and `data_contract_inventory`. The manifest accepts `requires` and `scan_policy.data_contract_roots`.
 - `check` reads each `requires` entry from a local path. A directory is read as `mvs.json` inside it. A missing or unreadable upstream manifest fails closed. An `ARCH` mismatch, a `PROT` below `min_prot`, or a `PROT` above `max_prot` fails. Omitted `max_prot` means no upper bound. Empty `requires` succeeds. `check` does not fetch a registry.
 
 Dogfood `mvs.json` in this repository stays on schema v2 and identity `2.6.6.1-cli` until a `generate` is run against it. That is the evidence migration: schema becomes v3, the identity string stays.
@@ -75,6 +75,7 @@ The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is with
 | New `@mvs-protocol` name, signatures compatible | `FEAT + 1` | Unchanged. An unseen break is `--prot-break` |
 | AI schema hash changed, schema not yet parsed | `PROT + 1` | Floor raises |
 | `--rebaseline`, or a policy delta that explains the whole public API diff | No inferred axis. History reason: rebaseline. The diff is still stored | Unchanged |
+| Data-contract inventory changed | Lint fails and names the documents. `ARCH` moves only with `--arch-break` | Unchanged until that flag |
 
 `symbol_id` is derived from the signature. The file path is metadata, so a move does not change `PROT`. A legacy row with an empty `symbol_id` is paired by deriving the id from its stored signature; when every old signature still pairs, generate does not bump. The public API hash stays `file|signature`.
 
@@ -82,7 +83,9 @@ The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is with
 
 `requires` is a list of `{ name, path, arch, min_prot, max_prot? }`. `path` is a local file or directory. Relative paths resolve from the check root. A URL is rejected. `range` remains the bridge for a consumer that only has a SemVer solver.
 
-Data-contract inventory and a parsed AI schema are not in this change. History classification is written when a generate records a diff. An empty classification is omitted.
+`scan_policy.data_contract_roots` names SQL migrations, JSON Schema, protobuf, and OpenAPI files or directories. `generate` hashes those documents into `evidence.data_contract_inventory`. A later content change, addition, or removal fails `lint` and names the documents. `ARCH` moves only with `--arch-break`. `generate` without that flag leaves the recorded inventory and `ARCH` unchanged. `watch --remediate` does not pass `--arch-break` and does not write a new data-contract hash.
+
+A parsed AI schema is not in this change. History classification is written when a generate records a diff. An empty classification is omitted.
 
 ## Golden fixtures
 

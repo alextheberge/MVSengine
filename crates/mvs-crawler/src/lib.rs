@@ -3901,6 +3901,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -3933,6 +3934,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -3997,6 +3999,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4079,6 +4082,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4169,6 +4173,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4201,6 +4206,7 @@ mod tests {
                 rust_workspace_members: vec!["shared".to_string()],
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4306,6 +4312,7 @@ mod tests {
                 rust_workspace_members: vec!["sdk".to_string(), "shared".to_string()],
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4486,6 +4493,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4517,6 +4525,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4624,6 +4633,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4651,6 +4661,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4743,6 +4754,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4837,6 +4849,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4922,6 +4935,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -4945,6 +4959,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -5012,6 +5027,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -5040,6 +5056,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -5579,6 +5596,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -5632,6 +5650,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -6452,6 +6471,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -6608,6 +6628,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -6789,6 +6810,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -7228,6 +7250,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -7279,6 +7302,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: Vec::new(),
                 public_api_excludes: Vec::new(),
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");
@@ -7368,6 +7392,7 @@ mod tests {
                 rust_workspace_members: Vec::new(),
                 public_api_includes: vec!["ts/js:function login*".to_string()],
                 public_api_excludes: vec!["ts/js:const buildSession".to_string()],
+                data_contract_roots: Vec::new(),
             },
         )
         .expect("crawler failed");

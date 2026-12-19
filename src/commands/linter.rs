@@ -66,6 +66,7 @@ fn run_remediate(args: &LintArgs) -> i32 {
         python_export_following: None,
         public_api_includes: vec![],
         public_api_excludes: vec![],
+        data_contract_roots: vec![],
         format: args.format,
     };
     let gen_exit = crate::commands::generator::run(generate_args);
@@ -98,6 +99,19 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
         &feature_inventory,
         &protocol_inventory,
         &public_api_inventory,
+    );
+    let data_contract_inventory =
+        mvs_core::data_contract::crawl_data_contracts(&args.root, &manifest.scan_policy)
+            .with_context(|| {
+                format!(
+                    "failed to crawl data contract roots under {}",
+                    args.root.display()
+                )
+            })
+            .map_err(|error| CommandFailure::new(EXIT_LINT_ERROR, format!("{error:#}")))?;
+    let data_contract_diff = mvs_core::data_contract::diff_data_contracts(
+        &manifest.evidence.data_contract_inventory,
+        &data_contract_inventory,
     );
 
     let feature_hash = hash_items(crawl.feature_tags.iter().map(String::as_str));
@@ -160,6 +174,21 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
             "Evidence hashes differ from the current crawl with no axis change. Run `mvs-manager generate` to refresh evidence."
                 .to_string(),
         );
+    }
+
+    if !data_contract_diff.is_empty() {
+        let names = data_contract_diff.names().join(", ");
+        let recorded = !manifest.evidence.data_contract_inventory.is_empty()
+            || !manifest.evidence.data_contract_hash.is_empty();
+        if recorded {
+            failures.push(format!(
+                "Data-contract drift: {names}. ARCH stays unchanged until `mvs-manager generate --arch-break`."
+            ));
+        } else {
+            failures.push(format!(
+                "Data-contract inventory is not recorded: {names}. Run `mvs-manager generate` to record it."
+            ));
+        }
     }
 
     if !args.available_model_capabilities.is_empty() {
@@ -441,6 +470,12 @@ fn render_scan_policy(scan_policy: &crate::mvs::manifest::ScanPolicy) {
         println!(
             "- Public API roots: {}",
             scan_policy.public_api_roots.join(", ")
+        );
+    }
+    if !scan_policy.data_contract_roots.is_empty() {
+        println!(
+            "- Data contract roots: {}",
+            scan_policy.data_contract_roots.join(", ")
         );
     }
     if !scan_policy.public_api_includes.is_empty() {

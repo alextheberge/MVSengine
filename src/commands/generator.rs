@@ -61,6 +61,25 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
         &protocol_inventory,
         &public_api_inventory,
     );
+    let data_contract_inventory =
+        mvs_core::data_contract::crawl_data_contracts(&args.root, &manifest.scan_policy)
+            .with_context(|| {
+                format!(
+                    "failed to crawl data contract roots under {}",
+                    args.root.display()
+                )
+            })
+            .map_err(|error| CommandFailure::new(EXIT_GENERATE_ERROR, format!("{error:#}")))?;
+    let data_contract_diff = mvs_core::data_contract::diff_data_contracts(
+        &previous_evidence.data_contract_inventory,
+        &data_contract_inventory,
+    );
+    let data_contract_drift = mvs_core::data_contract::recorded_drift(
+        &previous_evidence.data_contract_inventory,
+        &previous_evidence.data_contract_hash,
+        &data_contract_inventory,
+    );
+    let accept_data_contracts = !data_contract_drift || args.arch_break;
 
     let feature_hash = hash_items(crawl.feature_tags.iter().map(String::as_str));
     let protocol_hash = hash_items(crawl.protocol_tags.iter().map(String::as_str));
@@ -113,6 +132,14 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
     manifest.evidence.public_api_inventory = public_api_inventory;
     manifest.evidence.policy_hash = mvs_core::policy::hash_scan_policy(&manifest.scan_policy);
     manifest.evidence.applied_policy = Some(manifest.scan_policy.clone());
+    let record_data_contracts = !manifest.scan_policy.data_contract_roots.is_empty()
+        || !previous_evidence.data_contract_inventory.is_empty()
+        || !previous_evidence.data_contract_hash.is_empty();
+    if accept_data_contracts && record_data_contracts {
+        manifest.evidence.data_contract_hash =
+            mvs_core::data_contract::hash_data_contracts(&data_contract_inventory);
+        manifest.evidence.data_contract_inventory = data_contract_inventory;
+    }
 
     if !ai_schema_hash.is_empty() {
         manifest.ai_contract.tool_schema_hash = ai_schema_hash;
@@ -128,6 +155,12 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
     }
 
     let mut reasons_to_persist = decision.reasons.clone();
+    if data_contract_drift && args.arch_break {
+        reasons_to_persist.push(format!(
+            "Data-contract inventory accepted with --arch-break: {}.",
+            data_contract_diff.names().join(", ")
+        ));
+    }
     if let Some(strategy_reason) = apply_range_strategy(&mut manifest, range_strategy) {
         reasons_to_persist.push(strategy_reason);
     }
@@ -166,6 +199,14 @@ fn try_run(args: &GenerateArgs) -> std::result::Result<GenerateReport, CommandFa
             fix_increment: decision.fix_increment,
         },
         reasons: reasons_to_persist,
+        data_contract_warning: if data_contract_drift && !args.arch_break {
+            Some(format!(
+                "Data-contract drift was not accepted: {}. ARCH stays unchanged until `generate --arch-break`.",
+                data_contract_diff.names().join(", ")
+            ))
+        } else {
+            None
+        },
         evidence: GenerateEvidenceReport {
             feature_hash: manifest.evidence.feature_hash.clone(),
             protocol_hash: manifest.evidence.protocol_hash.clone(),
@@ -211,6 +252,8 @@ struct GenerateReport {
     boundary_debug: Option<BoundaryDebugReport>,
     identity: GenerateIdentityReport,
     reasons: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_contract_warning: Option<String>,
     evidence: GenerateEvidenceReport,
 }
 
@@ -302,6 +345,11 @@ fn apply_scan_policy_overrides(manifest: &mut Manifest, args: &GenerateArgs) {
         manifest.scan_policy.public_api_excludes =
             normalize_policy_patterns(&args.public_api_excludes);
     }
+
+    if !args.data_contract_roots.is_empty() {
+        manifest.scan_policy.data_contract_roots =
+            normalize_policy_paths(&args.data_contract_roots);
+    }
 }
 
 fn normalize_policy_paths(paths: &[std::path::PathBuf]) -> Vec<String> {
@@ -364,6 +412,9 @@ fn render_generate_report(
                 );
             }
             render_scan_policy(&report.scan_policy);
+            if let Some(warning) = report.data_contract_warning.as_ref() {
+                println!("- {warning}");
+            }
 
             if report.manifest_written {
                 println!("Manifest written to {}", report.manifest_path);
@@ -382,6 +433,12 @@ fn render_scan_policy(scan_policy: &crate::mvs::manifest::ScanPolicy) {
         println!(
             "- Public API roots: {}",
             scan_policy.public_api_roots.join(", ")
+        );
+    }
+    if !scan_policy.data_contract_roots.is_empty() {
+        println!(
+            "- Data contract roots: {}",
+            scan_policy.data_contract_roots.join(", ")
         );
     }
     if !scan_policy.public_api_includes.is_empty() {
@@ -696,6 +753,7 @@ mod tests {
             rust_workspace_members: Vec::new(),
             public_api_includes: Vec::new(),
             public_api_excludes: Vec::new(),
+            data_contract_roots: Vec::new(),
             format: OutputFormat::Text,
         };
 

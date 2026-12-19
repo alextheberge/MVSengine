@@ -37,6 +37,12 @@ Drop public-but-non-contract declarations from that boundary:
 mvs-manager generate --root . --manifest mvs.json --context cli --public-api-root src/cli.rs --public-api-exclude 'rust:const EXIT_*'
 ```
 
+Declare data-contract roots for SQL migrations, JSON Schema, protobuf, or OpenAPI:
+
+```bash
+mvs-manager generate --root . --manifest mvs.json --context cli --data-contract-root schemas
+```
+
 Skip generated or vendor-like paths under the scan root:
 
 ```bash
@@ -136,7 +142,7 @@ Scheduler-friendly single pass:
 mvs-manager watch --root . --manifest mvs.json --once --remediate
 ```
 
-`watch` reuses the normal lint flow, so `--explain`, `--ai-schema`, and `--available-model-capabilities` still apply. By default it fingerprints the workspace and skips unchanged cycles; add `--run-every-interval` if you want a strict cadence regardless of filesystem changes. Use `--strict-fingerprint` to exit with a non-zero code when fingerprinting fails instead of warning and running lint anyway.
+`watch` reuses the normal lint flow, so `--explain`, `--ai-schema`, and `--available-model-capabilities` still apply. `--remediate` may record feature and protocol decisions. It does not pass `--arch-break`, and it does not accept data-contract drift by writing a new hash. By default it fingerprints the workspace and skips unchanged cycles; add `--run-every-interval` if you want a strict cadence regardless of filesystem changes. Use `--strict-fingerprint` to exit with a non-zero code when fingerprinting fails instead of warning and running lint anyway.
 
 ## 3) Validate host/extension compatibility
 
@@ -478,6 +484,7 @@ Rust API signatures are AST-normalized before they are persisted. Typical entrie
 - `public_api_includes`: wildcard rules for declarations that count as public API
 - `public_api_excludes`: wildcard rules for declarations that should be ignored
 - `python_module_roots`: relative directory roots used to resolve same-workspace Python module names for `__all__`, explicit re-exports, and wildcard imports
+- `data_contract_roots`: relative files or directories hashed as data contracts. Drift fails `lint`. `ARCH` moves only with `generate --arch-break`
 - `exclude_paths`: relative file or directory prefixes skipped by both tag and API scans
 
 This is especially useful when:

@@ -4626,6 +4626,133 @@ fn check_accepts_a_directory_package_and_an_open_upper_bound() {
 }
 
 #[test]
+fn editing_a_data_contract_fails_lint_and_leaves_arch_until_break() {
+    let temp = TempWorkspace::new();
+    let (project_root, manifest_path) = generator_fixture_workspace(&temp);
+    let schema_dir = project_root.join("schemas");
+    fs::create_dir_all(&schema_dir).expect("failed to create schemas");
+    let schema_path = schema_dir.join("user.json");
+    fs::write(
+        &schema_path,
+        "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}\n",
+    )
+    .expect("failed to write schema");
+
+    let root = project_root.to_str().expect("non-utf8 path");
+    let manifest = manifest_path.to_str().expect("non-utf8 path");
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+            "--data-contract-root",
+            "schemas",
+        ])
+        .assert()
+        .success();
+
+    let before: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read generated manifest"),
+    )
+    .expect("generated manifest json");
+    assert_eq!(before["identity"]["arch"], 0);
+    assert_eq!(
+        before["evidence"]["data_contract_inventory"][0]["path"],
+        "schemas/user.json"
+    );
+    let recorded_hash = before["evidence"]["data_contract_hash"]
+        .as_str()
+        .expect("data contract hash")
+        .to_string();
+
+    fs::write(
+        &schema_path,
+        "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}\n",
+    )
+    .expect("failed to edit schema");
+
+    binary_cmd()
+        .args(["lint", "--root", root, "--manifest", manifest])
+        .assert()
+        .code(20)
+        .stdout(contains("schemas/user.json"))
+        .stdout(contains("--arch-break"));
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+        ])
+        .assert()
+        .success();
+
+    let after_plain: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read manifest after plain generate"),
+    )
+    .expect("manifest json");
+    assert_eq!(after_plain["identity"]["arch"], 0);
+    assert_eq!(after_plain["evidence"]["data_contract_hash"], recorded_hash);
+
+    binary_cmd()
+        .args([
+            "watch",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--once",
+            "--remediate",
+        ])
+        .assert()
+        .code(20);
+
+    let after_watch: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read manifest after watch"),
+    )
+    .expect("manifest json");
+    assert_eq!(after_watch["identity"]["arch"], 0);
+    assert_eq!(after_watch["evidence"]["data_contract_hash"], recorded_hash);
+
+    binary_cmd()
+        .args([
+            "generate",
+            "--root",
+            root,
+            "--manifest",
+            manifest,
+            "--context",
+            "cli",
+            "--arch-break",
+            "--arch-reason",
+            "user schema id type changed",
+        ])
+        .assert()
+        .success();
+
+    let after_break: Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("failed to read manifest after arch break"),
+    )
+    .expect("manifest json");
+    assert_eq!(after_break["identity"]["arch"], 1);
+    assert_ne!(after_break["evidence"]["data_contract_hash"], recorded_hash);
+
+    binary_cmd()
+        .args(["lint", "--root", root, "--manifest", manifest])
+        .assert()
+        .success();
+}
+
+#[test]
 fn check_succeeds_when_requires_is_empty() {
     let temp = TempWorkspace::new();
     let root = temp.path();

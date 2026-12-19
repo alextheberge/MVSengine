@@ -167,6 +167,9 @@ pub struct ScanPolicy {
     pub public_api_includes: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub public_api_excludes: Vec<String>,
+    /// SQL migrations, JSON Schema, protobuf, and OpenAPI roots hashed as data contracts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data_contract_roots: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, Eq, PartialEq)]
@@ -360,6 +363,17 @@ pub struct Evidence {
     /// Policy that produced this evidence. Absent until the first generate that records it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied_policy: Option<ScanPolicy>,
+    /// Hash of the data-contract inventory. Empty until the first generate that records roots.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub data_contract_hash: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data_contract_inventory: Vec<DataContractSnapshot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
+pub struct DataContractSnapshot {
+    pub path: String,
+    pub hash: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -706,6 +720,7 @@ impl ScanPolicy {
             && self.rust_workspace_members.is_empty()
             && self.public_api_includes.is_empty()
             && self.public_api_excludes.is_empty()
+            && self.data_contract_roots.is_empty()
     }
 
     pub fn is_excluded(&self, relative_path: &str) -> bool {
@@ -785,6 +800,7 @@ impl ScanPolicy {
         )?;
         validate_policy_patterns("scan_policy.public_api_includes", &self.public_api_includes)?;
         validate_policy_patterns("scan_policy.public_api_excludes", &self.public_api_excludes)?;
+        validate_policy_paths("scan_policy.data_contract_roots", &self.data_contract_roots)?;
         if self.python_export_following == PythonExportFollowing::RootsOnly
             && self.python_module_roots.is_empty()
         {
@@ -1793,6 +1809,7 @@ mod tests {
             rust_workspace_members: Vec::new(),
             public_api_includes: Vec::new(),
             public_api_excludes: Vec::new(),
+            data_contract_roots: Vec::new(),
         };
 
         assert!(policy.is_excluded("src/generated/client.rs"));
@@ -1833,6 +1850,7 @@ mod tests {
                 "src/cli.rs|rust:enum OutputFormat".to_string(),
             ],
             public_api_excludes: vec!["rust:fn fn internal_*".to_string()],
+            data_contract_roots: Vec::new(),
         };
 
         assert!(policy.includes_public_api_item("src/cli.rs", "rust:fn run() -> i32"));
@@ -1863,6 +1881,7 @@ mod tests {
                 "rust:fn internal_*".to_string(),
                 "src/cli.rs|rust:fn run() -> i32".to_string(),
             ],
+            data_contract_roots: Vec::new(),
         };
 
         assert_eq!(
