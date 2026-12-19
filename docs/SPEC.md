@@ -92,7 +92,7 @@ SemVer tag alone. Consumers who need `PROT` fidelity must read the MVS
 manifest, not just the registry version.
 
 Implementations that need PROT to travel with the version string anyway MAY
-append it as SemVer build metadata (`2.6.1+prot.6`). Build metadata does not
+append it as SemVer build metadata (`2.6.2+prot.6`). Build metadata does not
 participate in precedence, so this never changes how a resolver orders or
 selects versions. `mvs-manager semver --with-prot` does this.
 

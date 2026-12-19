@@ -39,7 +39,7 @@ they're done because related work landed:
 - **Non-code protocol surfaces**: OpenAPI, GraphQL SDL, `.proto`, JSON
   Schema, Avro aren't crawled as public-API/protocol inventory yet.
 - **`mvs.dev` hosting.** `mvs.json`'s `$schema` points at
-  `https://mvs.dev/schema/v2`, which isn't live. The published
+  `https://mvs.dev/schema/v3`, which isn't live. The published
   [interactive playground](https://claude.ai/artifact/XWg1XtbGqvtNXSwQSFHeaF)
   is a standalone artifact, not hosted on `mvs.dev` — needs a domain owner
   to register/host it.

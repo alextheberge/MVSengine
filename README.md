@@ -138,7 +138,7 @@ Supported `kind` values: `cargo_toml`, `npm_package_json`, `pyproject_pep621`, `
 
 ## Migrating From Another Versioning Scheme
 
-`mvs-manager semver` prints the SemVer projection for scripts and CI (`2.6.1`), with `--for git-tag|npm|cargo|pep440|go|maven|docker|all` for ecosystem-specific syntax, `--prerelease`, and `--with-prot` to carry PROT as build metadata (`2.6.1+prot.6`) so it isn't lost in places that only see a version string. See [docs/USAGE.md](docs/USAGE.md) section 10.
+`mvs-manager semver` prints the SemVer projection for scripts and CI (`2.6.2`), with `--for git-tag|npm|cargo|pep440|go|maven|docker|all` for ecosystem-specific syntax, `--prerelease`, and `--with-prot` to carry PROT as build metadata (`2.6.2+prot.6`) so it isn't lost in places that only see a version string. See [docs/USAGE.md](docs/USAGE.md) section 10.
 
 `convert-version` parses a legacy version string (SemVer, ZeroVer, PEP 440, Maven/Gradle, .NET four-part, Go module tags, CalVer, a bare build number, Debian/RPM `epoch:version-revision`, or a custom regex) and maps it onto MVS axes, so you can see what a migrated identity would look like before touching `mvs.json`:
 

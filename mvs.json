@@ -1,11 +1,11 @@
 {
-  "$schema": "https://mvs.dev/schema/v2",
+  "$schema": "https://mvs.dev/schema/v3",
   "identity": {
-    "mvs": "2.6.6.1-cli",
+    "mvs": "2.6.6.2-cli",
     "arch": 2,
     "feat": 6,
     "prot": 6,
-    "fix": 1,
+    "fix": 2,
     "cont": "cli"
   },
   "compatibility": {
@@ -20,9 +20,24 @@
     "legacy_shims": []
   },
   "capabilities": {
+    "constraint_suggestion": true,
+    "decorator_suggestions": true,
+    "dependency_range_translation": true,
+    "legacy_version_conversion": true,
+    "manager_doctor": true,
+    "manager_self_update": true,
+    "manifest_batch_validation": true,
+    "manifest_comparison_reporting": true,
     "manifest_compatibility_validation": true,
     "manifest_generation": true,
-    "manifest_linting": true
+    "manifest_init": true,
+    "manifest_linting": true,
+    "manifest_schema_output": true,
+    "manifest_self_validation": true,
+    "manifest_watch": true,
+    "semver_projection": true,
+    "version_file_sync": true,
+    "versioning_migration": true
   },
   "ai_contract": {
     "tool_schema_version": 1,
@@ -111,11 +126,220 @@
     "public_api_inventory": [
       {
         "file": "src/cli.rs",
-        "signature": "rust:enum MigrateAction"
+        "signature": "rust:enum MigrateAction",
+        "symbol_id": "rust:enum MigrateAction"
       },
       {
         "file": "src/cli.rs",
-        "signature": "rust:fn run() -> i32"
+        "signature": "rust:fn run() -> i32",
+        "symbol_id": "rust:fn run()"
+      }
+    ],
+    "policy_hash": "87ab6c83bdf9c43fe927b5256c78aead9f855ac7df1c58080b889a75b0c22c3f",
+    "applied_policy": {
+      "exclude_paths": [
+        "crates"
+      ],
+      "public_api_roots": [
+        "src/cli.rs"
+      ],
+      "public_api_excludes": [
+        "rust:const EXIT_*",
+        "rust:enum *Arg",
+        "rust:enum OutputFormat",
+        "rust:struct *Args"
+      ]
+    },
+    "surface": [
+      {
+        "kind": "feature",
+        "id": "constraint_suggestion",
+        "fingerprint": "constraint_suggestion"
+      },
+      {
+        "kind": "feature",
+        "id": "decorator_suggestions",
+        "fingerprint": "decorator_suggestions"
+      },
+      {
+        "kind": "feature",
+        "id": "dependency_range_translation",
+        "fingerprint": "dependency_range_translation"
+      },
+      {
+        "kind": "feature",
+        "id": "legacy_version_conversion",
+        "fingerprint": "legacy_version_conversion"
+      },
+      {
+        "kind": "feature",
+        "id": "manager_doctor",
+        "fingerprint": "manager_doctor"
+      },
+      {
+        "kind": "feature",
+        "id": "manager_self_update",
+        "fingerprint": "manager_self_update"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_batch_validation",
+        "fingerprint": "manifest_batch_validation"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_comparison_reporting",
+        "fingerprint": "manifest_comparison_reporting"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_compatibility_validation",
+        "fingerprint": "manifest_compatibility_validation"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_generation",
+        "fingerprint": "manifest_generation"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_init",
+        "fingerprint": "manifest_init"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_linting",
+        "fingerprint": "manifest_linting"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_schema_output",
+        "fingerprint": "manifest_schema_output"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_self_validation",
+        "fingerprint": "manifest_self_validation"
+      },
+      {
+        "kind": "feature",
+        "id": "manifest_watch",
+        "fingerprint": "manifest_watch"
+      },
+      {
+        "kind": "feature",
+        "id": "semver_projection",
+        "fingerprint": "semver_projection"
+      },
+      {
+        "kind": "feature",
+        "id": "version_file_sync",
+        "fingerprint": "version_file_sync"
+      },
+      {
+        "kind": "feature",
+        "id": "versioning_migration",
+        "fingerprint": "versioning_migration"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_check_manifest_command",
+        "fingerprint": "cli_check_manifest_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_constraint_command",
+        "fingerprint": "cli_constraint_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_convert_version_command",
+        "fingerprint": "cli_convert_version_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_doctor_command",
+        "fingerprint": "cli_doctor_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_generate_command",
+        "fingerprint": "cli_generate_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_init_command",
+        "fingerprint": "cli_init_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_lint_command",
+        "fingerprint": "cli_lint_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_migrate_command",
+        "fingerprint": "cli_migrate_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_range_command",
+        "fingerprint": "cli_range_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_report_command",
+        "fingerprint": "cli_report_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_schema_command",
+        "fingerprint": "cli_schema_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_self_update_command",
+        "fingerprint": "cli_self_update_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_semver_command",
+        "fingerprint": "cli_semver_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_suggest_decorators_command",
+        "fingerprint": "cli_suggest_decorators_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_sync_command",
+        "fingerprint": "cli_sync_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_validate_all_command",
+        "fingerprint": "cli_validate_all_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_validate_command",
+        "fingerprint": "cli_validate_command"
+      },
+      {
+        "kind": "protocol",
+        "id": "cli_watch_command",
+        "fingerprint": "cli_watch_command"
+      },
+      {
+        "kind": "symbol",
+        "id": "rust:enum MigrateAction",
+        "fingerprint": "rust:enum MigrateAction"
+      },
+      {
+        "kind": "symbol",
+        "id": "rust:fn run()",
+        "fingerprint": "rust:fn run() -> i32"
       }
     ]
   },
@@ -397,6 +621,18 @@
         "Protocol incremented due to @mvs-protocol surface drift (example source: src/commands/check_manifest.rs)."
       ],
       "changed_at_unix": 1791140768
+    },
+    {
+      "mvs": "2.6.6.2-cli",
+      "arch": 2,
+      "feat": 6,
+      "prot": 6,
+      "fix": 2,
+      "cont": "cli",
+      "reasons": [
+        "Fix incremented due to explicit --fix (bug fix / minor release)."
+      ],
+      "changed_at_unix": 1797641825
     }
   ]
 }

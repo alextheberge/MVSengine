@@ -57,7 +57,7 @@ see `mvs.dev` below for what a first-party hosted version would need.
 
 ## `mvs.dev`
 
-`mvs.json`'s `$schema` field points at `https://mvs.dev/schema/v2`, and the
+`mvs.json`'s `$schema` field points at `https://mvs.dev/schema/v3`, and the
 adoption plan calls for hosting an interactive migration playground there.
 Neither is live: DNS/hosting for `mvs.dev` is outside what this repository
 can provision on its own — it needs a domain owner to register it and point

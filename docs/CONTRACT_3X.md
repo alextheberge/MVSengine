@@ -18,7 +18,7 @@ v3 is a publication-rule change. The identity shape stays `ARCH.FEAT.PROT.FIX-CO
 - `mvs-manager schema` emits the v3 JSON Schema. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`. Evidence accepts `policy_hash`, `applied_policy`, `data_contract_inventory`, `ai_schema_inventory`, and `surface`. The manifest accepts `requires` and `scan_policy.data_contract_roots`.
 - `check` reads each `requires` entry from a local path. A directory is read as `mvs.json` inside it. A missing or unreadable upstream manifest fails closed. An `ARCH` mismatch, a `PROT` below `min_prot`, or a `PROT` above `max_prot` fails. Omitted `max_prot` means no upper bound. Empty `requires` succeeds. `check` does not fetch a registry.
 
-Dogfood `mvs.json` in this repository stays on schema v2 and identity `2.6.6.1-cli` until a `generate` is run against it. That is the evidence migration: schema becomes v3, the identity string stays.
+Dogfood `mvs.json` is schema v3, identity `2.6.6.2-cli`. The first v3 generate found no feature, protocol, or public API drift from `2.6.6.1-cli`. `--fix` recorded that publication as package `2.6.2`.
 
 ## Publication algebra
 
@@ -102,6 +102,6 @@ A fresh generate that adds features and also records AI schema entries ends at `
 These stay put:
 
 - `tests/fixtures/contracts/report_manifest_diff.json` — the v1 load migration still sets `fix = prot`, so a three-part `0.1.1-cli` still becomes `0.1.1.1-cli`
-- `tests/fixtures/contracts/semver_all_targets.json` — reads the dogfood manifest, which stays `2.6.6.1-cli`
+- `tests/fixtures/contracts/semver_all_targets.json` — uses a synthetic manifest (`2.3.1.4-cli`), not the dogfood file
 - `tests/fixtures/contracts/migrate_plan.json` — an empty classification is omitted
-- Dogfood `mvs.json` — identity and schema stay until a real `generate`
+- Dogfood `mvs.json` — schema v3, identity `2.6.6.2-cli` after the first real `generate`

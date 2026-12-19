@@ -397,10 +397,10 @@ Ship `mvs.json` inside the published artifact so a consumer can point `path` at 
 `semver` renders the manifest's identity as the version string a given consumer expects. The core is always `ARCH.FEAT.FIX` (see [SPEC.md](SPEC.md) §4); the command adds the prerelease/build-metadata and per-ecosystem syntax that registries, git tags, and image tags each need:
 
 ```bash
-mvs-manager semver                                   # -> 2.6.1   (bare, safe for $(...))
-mvs-manager semver --for git-tag --prerelease rc.1   # -> v2.6.1-rc.1
-mvs-manager semver --for pep440 --prerelease rc.1    # -> 2.6.1rc1
-mvs-manager semver --with-prot --build sha.abc1234   # -> 2.6.1+prot.6.sha.abc1234
+mvs-manager semver                                   # -> 2.6.2   (bare, safe for $(...))
+mvs-manager semver --for git-tag --prerelease rc.1   # -> v2.6.2-rc.1
+mvs-manager semver --for pep440 --prerelease rc.1    # -> 2.6.2rc1
+mvs-manager semver --with-prot --build sha.abc1234   # -> 2.6.2+prot.6.sha.abc1234
 mvs-manager semver --for all --with-prot --format json
 ```
 
