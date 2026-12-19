@@ -4,7 +4,7 @@
 //! `generate` and `lint` both call [`decide`]. Hash inequality is not a bump
 //! by itself: an addition requests `FEAT`, and a removal requests `PROT`.
 
-use crate::manifest::{HistoryClassification, InventoryDiff, PublicApiSnapshot};
+use crate::manifest::{AiSchemaSnapshot, HistoryClassification, InventoryDiff, PublicApiSnapshot};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AxisDecision {
@@ -23,7 +23,8 @@ pub struct AxisDecision {
 #[derive(Debug, Clone, Copy)]
 pub struct DecisionInput<'a> {
     pub diff: &'a InventoryDiff,
-    pub ai_schema_changed: bool,
+    /// Hash-only manifests cannot name the entry that disappeared.
+    pub ai_schema_legacy_break: bool,
     pub arch_break: bool,
     pub arch_reason: Option<&'a str>,
     pub prot_break: bool,
@@ -47,10 +48,10 @@ pub fn decide(input: DecisionInput<'_>) -> AxisDecision {
             .push("Scan policy rebaseline. No axis increment.".to_string());
     } else {
         apply_inventory_rules(&mut decision, input.diff);
-        if input.ai_schema_changed {
+        if input.ai_schema_legacy_break {
             decision.prot_increment = 1;
             decision.reasons.push(
-                "Protocol incremented due to AI tool schema hash drift (tool-calling contract changed)."
+                "Protocol incremented because the AI schema hash changed before operations were recorded."
                     .to_string(),
             );
         }
@@ -141,6 +142,35 @@ fn apply_inventory_rules(decision: &mut AxisDecision, diff: &InventoryDiff) {
             join_public_api_changes(&diff.public_api.changed)
         ));
     }
+    if !diff.ai_schema.added.is_empty() {
+        decision.feat_increment = 1;
+        decision.reasons.push(format!(
+            "Feature incremented due to AI schema additions: {}.",
+            join_ai_schema(&diff.ai_schema.added)
+        ));
+    }
+    if !diff.ai_schema.removed.is_empty() {
+        decision.prot_increment = 1;
+        decision.reasons.push(format!(
+            "Protocol incremented due to AI schema removals: {}.",
+            join_ai_schema(&diff.ai_schema.removed)
+        ));
+    }
+    if !diff.ai_schema.changed.is_empty() {
+        decision.prot_increment = 1;
+        decision.reasons.push(format!(
+            "Protocol incremented due to AI schema changes: {}.",
+            diff.ai_schema.changed_ids().join(", ")
+        ));
+    }
+}
+
+fn join_ai_schema(items: &[AiSchemaSnapshot]) -> String {
+    items
+        .iter()
+        .map(|item| item.id.clone())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn join_public_api(items: &[PublicApiSnapshot]) -> String {
@@ -199,7 +229,7 @@ mod tests {
     fn input(diff: &InventoryDiff) -> DecisionInput<'_> {
         DecisionInput {
             diff,
-            ai_schema_changed: false,
+            ai_schema_legacy_break: false,
             arch_break: false,
             arch_reason: None,
             prot_break: false,
@@ -332,5 +362,46 @@ mod tests {
         let decision = decide(request);
         assert_eq!(decision.prot_increment, 1);
         assert_eq!(decision.fix_increment, 0);
+    }
+
+    #[test]
+    fn ai_schema_addition_requests_feat_and_removal_requests_prot() {
+        let added = InventoryDiff {
+            ai_schema: crate::manifest::AiSchemaInventoryDiff {
+                added: vec![crate::manifest::AiSchemaSnapshot {
+                    id: "property context".to_string(),
+                    fingerprint: "abc".to_string(),
+                }],
+                ..crate::manifest::AiSchemaInventoryDiff::default()
+            },
+            ..InventoryDiff::default()
+        };
+        let decision = decide(input(&added));
+        assert_eq!(decision.feat_increment, 1);
+        assert_eq!(decision.prot_increment, 0);
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("property context")));
+
+        let removed = InventoryDiff {
+            ai_schema: crate::manifest::AiSchemaInventoryDiff {
+                removed: vec![crate::manifest::AiSchemaSnapshot {
+                    id: "property context".to_string(),
+                    fingerprint: "abc".to_string(),
+                }],
+                ..crate::manifest::AiSchemaInventoryDiff::default()
+            },
+            ..InventoryDiff::default()
+        };
+        let decision = decide(input(&removed));
+        assert_eq!(decision.feat_increment, 0);
+        assert_eq!(decision.prot_increment, 1);
+        assert!(decision.breaking);
+        assert_eq!(decision.classification.ai_schema_removed.len(), 1);
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("AI schema removals: property context")));
     }
 }

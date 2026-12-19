@@ -167,6 +167,9 @@ pub struct ScanPolicy {
     pub public_api_includes: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub public_api_excludes: Vec<String>,
+    /// SQL migrations, JSON Schema, protobuf, and OpenAPI roots hashed as data contracts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data_contract_roots: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, Eq, PartialEq)]
@@ -360,6 +363,36 @@ pub struct Evidence {
     /// Policy that produced this evidence. Absent until the first generate that records it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied_policy: Option<ScanPolicy>,
+    /// Hash of the data-contract inventory. Empty until the first generate that records roots.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub data_contract_hash: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data_contract_inventory: Vec<DataContractSnapshot>,
+    /// Named entries parsed from the AI tool schema. Empty until `--ai-schema` records them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_schema_inventory: Vec<AiSchemaSnapshot>,
+    /// One list projected from symbols, tags, data contracts, and the AI schema.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub surface: Vec<SurfaceEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
+pub struct AiSchemaSnapshot {
+    pub id: String,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
+pub struct SurfaceEntry {
+    pub kind: String,
+    pub id: String,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
+pub struct DataContractSnapshot {
+    pub path: String,
+    pub hash: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -393,6 +426,12 @@ pub struct HistoryClassification {
     pub public_api_removed: Vec<PublicApiSnapshot>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub public_api_changed: Vec<PublicApiChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_schema_added: Vec<AiSchemaSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_schema_removed: Vec<AiSchemaSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_schema_changed: Vec<AiSchemaChange>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub rebaseline: bool,
 }
@@ -410,6 +449,9 @@ impl HistoryClassification {
             && self.public_api_added.is_empty()
             && self.public_api_removed.is_empty()
             && self.public_api_changed.is_empty()
+            && self.ai_schema_added.is_empty()
+            && self.ai_schema_removed.is_empty()
+            && self.ai_schema_changed.is_empty()
             && !self.rebaseline
     }
 
@@ -422,6 +464,9 @@ impl HistoryClassification {
             public_api_added: diff.public_api.added.clone(),
             public_api_removed: diff.public_api.removed.clone(),
             public_api_changed: diff.public_api.changed.clone(),
+            ai_schema_added: diff.ai_schema.added.clone(),
+            ai_schema_removed: diff.ai_schema.removed.clone(),
+            ai_schema_changed: diff.ai_schema.changed.clone(),
             rebaseline: false,
         }
     }
@@ -441,6 +486,8 @@ pub struct InventoryDiff {
     pub features: StringInventoryDiff,
     pub protocols: StringInventoryDiff,
     pub public_api: PublicApiInventoryDiff,
+    #[serde(default, skip_serializing_if = "AiSchemaInventoryDiff::is_empty")]
+    pub ai_schema: AiSchemaInventoryDiff,
 }
 
 #[derive(Debug, Clone, Serialize, Default, Eq, PartialEq)]
@@ -462,6 +509,21 @@ pub struct PublicApiChange {
     pub symbol_id: String,
     pub previous: PublicApiSnapshot,
     pub current: PublicApiSnapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+pub struct AiSchemaChange {
+    pub id: String,
+    pub previous: AiSchemaSnapshot,
+    pub current: AiSchemaSnapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Default, Eq, PartialEq)]
+pub struct AiSchemaInventoryDiff {
+    pub added: Vec<AiSchemaSnapshot>,
+    pub removed: Vec<AiSchemaSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<AiSchemaChange>,
 }
 
 #[derive(Debug, Clone, Serialize, Eq, PartialEq)]
@@ -706,6 +768,7 @@ impl ScanPolicy {
             && self.rust_workspace_members.is_empty()
             && self.public_api_includes.is_empty()
             && self.public_api_excludes.is_empty()
+            && self.data_contract_roots.is_empty()
     }
 
     pub fn is_excluded(&self, relative_path: &str) -> bool {
@@ -785,6 +848,7 @@ impl ScanPolicy {
         )?;
         validate_policy_patterns("scan_policy.public_api_includes", &self.public_api_includes)?;
         validate_policy_patterns("scan_policy.public_api_excludes", &self.public_api_excludes)?;
+        validate_policy_paths("scan_policy.data_contract_roots", &self.data_contract_roots)?;
         if self.python_export_following == PythonExportFollowing::RootsOnly
             && self.python_module_roots.is_empty()
         {
@@ -911,13 +975,35 @@ impl Evidence {
             features: diff_strings(&self.feature_inventory, feature_inventory),
             protocols: diff_strings(&self.protocol_inventory, protocol_inventory),
             public_api: diff_public_api(&self.public_api_inventory, public_api_inventory),
+            ai_schema: AiSchemaInventoryDiff::default(),
         }
     }
 }
 
 impl InventoryDiff {
     pub fn is_empty(&self) -> bool {
-        self.features.is_empty() && self.protocols.is_empty() && self.public_api.is_empty()
+        self.features.is_empty()
+            && self.protocols.is_empty()
+            && self.public_api.is_empty()
+            && self.ai_schema.is_empty()
+    }
+}
+
+impl AiSchemaInventoryDiff {
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+    }
+
+    pub fn added_ids(&self) -> Vec<String> {
+        self.added.iter().map(|item| item.id.clone()).collect()
+    }
+
+    pub fn removed_ids(&self) -> Vec<String> {
+        self.removed.iter().map(|item| item.id.clone()).collect()
+    }
+
+    pub fn changed_ids(&self) -> Vec<String> {
+        self.changed.iter().map(|item| item.id.clone()).collect()
     }
 }
 
@@ -1793,6 +1879,7 @@ mod tests {
             rust_workspace_members: Vec::new(),
             public_api_includes: Vec::new(),
             public_api_excludes: Vec::new(),
+            data_contract_roots: Vec::new(),
         };
 
         assert!(policy.is_excluded("src/generated/client.rs"));
@@ -1833,6 +1920,7 @@ mod tests {
                 "src/cli.rs|rust:enum OutputFormat".to_string(),
             ],
             public_api_excludes: vec!["rust:fn fn internal_*".to_string()],
+            data_contract_roots: Vec::new(),
         };
 
         assert!(policy.includes_public_api_item("src/cli.rs", "rust:fn run() -> i32"));
@@ -1863,6 +1951,7 @@ mod tests {
                 "rust:fn internal_*".to_string(),
                 "src/cli.rs|rust:fn run() -> i32".to_string(),
             ],
+            data_contract_roots: Vec::new(),
         };
 
         assert_eq!(

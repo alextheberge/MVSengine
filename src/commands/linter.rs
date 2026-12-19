@@ -11,7 +11,7 @@ use crate::cli::{
 use crate::commands::boundary_debug::{build_boundary_debug, BoundaryDebugReport};
 use crate::commands::output::{emit_error, emit_json, CommandFailure};
 use crate::mvs::crawler::{crawl_codebase, ApiSignature};
-use crate::mvs::hashing::{hash_file, hash_items};
+use crate::mvs::hashing::hash_items;
 use crate::mvs::manifest::{Evidence, InventoryDiff, Manifest, PublicApiSnapshot};
 use mvs_core::decision::{self, DecisionInput};
 
@@ -66,6 +66,7 @@ fn run_remediate(args: &LintArgs) -> i32 {
         python_export_following: None,
         public_api_includes: vec![],
         public_api_excludes: vec![],
+        data_contract_roots: vec![],
         format: args.format,
     };
     let gen_exit = crate::commands::generator::run(generate_args);
@@ -99,17 +100,31 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
         &protocol_inventory,
         &public_api_inventory,
     );
+    let data_contract_inventory =
+        mvs_core::data_contract::crawl_data_contracts(&args.root, &manifest.scan_policy)
+            .with_context(|| {
+                format!(
+                    "failed to crawl data contract roots under {}",
+                    args.root.display()
+                )
+            })
+            .map_err(|error| CommandFailure::new(EXIT_LINT_ERROR, format!("{error:#}")))?;
+    let data_contract_diff = mvs_core::data_contract::diff_data_contracts(
+        &manifest.evidence.data_contract_inventory,
+        &data_contract_inventory,
+    );
 
     let feature_hash = hash_items(crawl.feature_tags.iter().map(String::as_str));
     let protocol_hash = hash_items(crawl.protocol_tags.iter().map(String::as_str));
 
-    let ai_schema_hash = if let Some(schema_path) = args.ai_schema.as_ref() {
-        hash_file(schema_path)
-            .with_context(|| format!("failed to hash AI schema file: {}", schema_path.display()))
-            .map_err(|error| CommandFailure::new(EXIT_LINT_ERROR, format!("{error:#}")))?
-    } else {
-        manifest.ai_contract.tool_schema_hash.clone()
-    };
+    let ai_schema = mvs_core::ai_schema::observe_ai_schema(
+        &manifest.evidence.ai_schema_inventory,
+        &manifest.ai_contract.tool_schema_hash,
+        args.ai_schema.as_deref(),
+    )
+    .map_err(|error| CommandFailure::new(EXIT_LINT_ERROR, format!("{error:#}")))?;
+    let mut inventory_diff = inventory_diff;
+    inventory_diff.ai_schema = ai_schema.diff.clone();
 
     let mut failures = Vec::new();
     let boundary_debug = build_boundary_debug(
@@ -118,7 +133,12 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
         &crawl.excluded_paths,
     );
 
-    let ai_schema_changed = manifest.ai_contract.tool_schema_hash != ai_schema_hash;
+    let ai_schema_hash_refresh = mvs_core::ai_schema::hash_changed_without_structure(
+        &ai_schema,
+        &manifest.ai_contract.tool_schema_hash,
+    );
+    let ai_schema_changed =
+        ai_schema.legacy_break || !ai_schema.diff.is_empty() || ai_schema_hash_refresh;
     let policy_rebaseline = mvs_core::policy::automatic_rebaseline(
         &manifest.evidence.policy_hash,
         manifest.evidence.applied_policy.as_ref(),
@@ -128,7 +148,7 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
     );
     let decision = decision::decide(DecisionInput {
         diff: &inventory_diff,
-        ai_schema_changed,
+        ai_schema_legacy_break: ai_schema.legacy_break,
         arch_break: false,
         arch_reason: None,
         prot_break: false,
@@ -154,12 +174,39 @@ fn try_run(args: &LintArgs) -> std::result::Result<LintReport, CommandFailure> {
     } else if manifest.evidence.feature_hash != feature_hash
         || manifest.evidence.protocol_hash != protocol_hash
         || manifest.evidence.public_api_hash != public_api_hash
-        || ai_schema_changed
+        || ai_schema_hash_refresh
     {
         failures.push(
             "Evidence hashes differ from the current crawl with no axis change. Run `mvs-manager generate` to refresh evidence."
                 .to_string(),
         );
+    }
+
+    if ai_schema.unrecorded {
+        let names = ai_schema
+            .inventory
+            .iter()
+            .map(|item| item.id.clone())
+            .collect::<Vec<_>>()
+            .join(", ");
+        failures.push(format!(
+            "AI schema inventory is not recorded: {names}. Run `mvs-manager generate` to record it."
+        ));
+    }
+
+    if !data_contract_diff.is_empty() {
+        let names = data_contract_diff.names().join(", ");
+        let recorded = !manifest.evidence.data_contract_inventory.is_empty()
+            || !manifest.evidence.data_contract_hash.is_empty();
+        if recorded {
+            failures.push(format!(
+                "Data-contract drift: {names}. ARCH stays unchanged until `mvs-manager generate --arch-break`."
+            ));
+        } else {
+            failures.push(format!(
+                "Data-contract inventory is not recorded: {names}. Run `mvs-manager generate` to record it."
+            ));
+        }
     }
 
     if !args.available_model_capabilities.is_empty() {
@@ -329,6 +376,7 @@ fn render_explain(evidence: &LintEvidenceReport) {
     let has_feature_drift = !diff.features.added.is_empty() || !diff.features.removed.is_empty();
     let has_protocol_drift = !diff.protocols.added.is_empty() || !diff.protocols.removed.is_empty();
     let has_api_drift = !diff.public_api.is_empty();
+    let has_ai_schema_drift = !diff.ai_schema.is_empty();
 
     println!("\n--- Explanation & Remediation ---");
 
@@ -381,7 +429,25 @@ fn render_explain(evidence: &LintEvidenceReport) {
         }
     }
 
-    if !has_feature_drift && !has_protocol_drift && !has_api_drift {
+    if has_ai_schema_drift {
+        println!("\n[AI schema drift]");
+        for item in &diff.ai_schema.added {
+            println!("  + added AI schema entry: {}", item.id);
+        }
+        for item in &diff.ai_schema.removed {
+            println!("  - removed AI schema entry: {}", item.id);
+        }
+        for item in &diff.ai_schema.changed {
+            println!("  ~ changed AI schema entry: {}", item.id);
+        }
+        if diff.ai_schema.removed.is_empty() && diff.ai_schema.changed.is_empty() {
+            println!("  → A FEAT increment is required. Run: mvs-manager generate");
+        } else {
+            println!("  → A PROT increment is required. Run: mvs-manager generate");
+        }
+    }
+
+    if !has_feature_drift && !has_protocol_drift && !has_api_drift && !has_ai_schema_drift {
         println!("\nEvidence hashes are stale but inventories match.");
         println!("  → Run: mvs-manager generate  (this will refresh the hashes without changing the version)");
     }
@@ -441,6 +507,12 @@ fn render_scan_policy(scan_policy: &crate::mvs::manifest::ScanPolicy) {
         println!(
             "- Public API roots: {}",
             scan_policy.public_api_roots.join(", ")
+        );
+    }
+    if !scan_policy.data_contract_roots.is_empty() {
+        println!(
+            "- Data contract roots: {}",
+            scan_policy.data_contract_roots.join(", ")
         );
     }
     if !scan_policy.public_api_includes.is_empty() {

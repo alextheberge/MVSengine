@@ -15,7 +15,7 @@ v3 is a publication-rule change. The identity shape stays `ARCH.FEAT.PROT.FIX-CO
 - A `generate` that moves no axis leaves `identity.mvs` and `history` unchanged. The schema stamp may change from v2 to v3.
 - The publication algebra in the next section.
 - `check-manifest` accepts schema v2 and schema v3. Any other `$schema` is a warning.
-- `mvs-manager schema` emits the v3 JSON Schema. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`. Evidence accepts `policy_hash` and `applied_policy`. The manifest accepts `requires`.
+- `mvs-manager schema` emits the v3 JSON Schema. `$id` and the `$schema` const are `https://mvs.dev/schema/v3`. Evidence accepts `policy_hash`, `applied_policy`, `data_contract_inventory`, `ai_schema_inventory`, and `surface`. The manifest accepts `requires` and `scan_policy.data_contract_roots`.
 - `check` reads each `requires` entry from a local path. A directory is read as `mvs.json` inside it. A missing or unreadable upstream manifest fails closed. An `ARCH` mismatch, a `PROT` below `min_prot`, or a `PROT` above `max_prot` fails. Omitted `max_prot` means no upper bound. Empty `requires` succeeds. `check` does not fetch a registry.
 
 Dogfood `mvs.json` in this repository stays on schema v2 and identity `2.6.6.1-cli` until a `generate` is run against it. That is the evidence migration: schema becomes v3, the identity string stays.
@@ -73,8 +73,12 @@ The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is with
 | `@mvs-feature` name added | `FEAT + 1` | Unchanged |
 | `@mvs-feature` or `@mvs-protocol` name removed | `PROT + 1` | Floor raises |
 | New `@mvs-protocol` name, signatures compatible | `FEAT + 1` | Unchanged. An unseen break is `--prot-break` |
-| AI schema hash changed, schema not yet parsed | `PROT + 1` | Floor raises |
+| AI schema entry added | `FEAT + 1` | Unchanged |
+| AI schema entry removed, or the same entry with a different fingerprint | `PROT + 1` | Floor raises |
+| AI schema file hash changed, named entries unchanged | No axis. Generate refreshes the hash | Unchanged |
+| Hash-only AI schema, hash changed before entries were recorded | `PROT + 1`. The previous operations cannot be named | Floor raises |
 | `--rebaseline`, or a policy delta that explains the whole public API diff | No inferred axis. History reason: rebaseline. The diff is still stored | Unchanged |
+| Data-contract inventory changed | Lint fails and names the documents. `ARCH` moves only with `--arch-break` | Unchanged until that flag |
 
 `symbol_id` is derived from the signature. The file path is metadata, so a move does not change `PROT`. A legacy row with an empty `symbol_id` is paired by deriving the id from its stored signature; when every old signature still pairs, generate does not bump. The public API hash stays `file|signature`.
 
@@ -82,15 +86,17 @@ The v2 rule that a protocol bump resets `FIX` to 0 and then sets it to 1 is with
 
 `requires` is a list of `{ name, path, arch, min_prot, max_prot? }`. `path` is a local file or directory. Relative paths resolve from the check root. A URL is rejected. `range` remains the bridge for a consumer that only has a SemVer solver.
 
-Data-contract inventory and a parsed AI schema are not in this change. History classification is written when a generate records a diff. An empty classification is omitted.
+`scan_policy.data_contract_roots` names SQL migrations, JSON Schema, protobuf, and OpenAPI files or directories. `generate` hashes those documents into `evidence.data_contract_inventory`. A later content change, addition, or removal fails `lint` and names the documents. `ARCH` moves only with `--arch-break`. `generate` without that flag leaves the recorded inventory and `ARCH` unchanged. `watch --remediate` does not pass `--arch-break` and does not write a new data-contract hash.
+
+`generate --ai-schema` parses JSON Schema properties and required names, OpenAI-style `tools` or `functions`, and OpenAPI `paths` into `evidence.ai_schema_inventory`. History stores the added, removed, and changed entries. The file hash stays on `ai_contract.tool_schema_hash` and is not the bump reason once entries are recorded. `evidence.surface` is one list projected from public symbols, feature and protocol tags, data contracts, and those AI schema entries. `@mvs-feature` and `@mvs-protocol` stay names. `capabilities` is filled from the feature tags on generate. History classification is written when a generate records a diff. An empty classification is omitted.
 
 ## Golden fixtures
 
-A fresh generate that adds features and also changes the AI schema hash still ends at `0.1.1.0-cli`, and the protocol break pins both ranges to `PROT` 1. A fresh generate with additions and no AI schema ends at `0.1.0.0-cli` and leaves the floor at 0. Adding one more public symbol after that projects `0.2.0.0-cli` and does not request `PROT`.
+A fresh generate that adds features and also records AI schema entries ends at `0.1.0.0-cli`. Those first entries are additions, so `PROT` stays 0 and the floor stays 0. A fresh generate with additions and no AI schema also ends at `0.1.0.0-cli`. Adding one more public symbol after that projects `0.2.0.0-cli` and does not request `PROT`. Removing a recorded AI schema entry requests `PROT + 1` and names the entry that disappeared.
 
-- `tests/fixtures/contracts/generate_cli.json` — classified reasons and `lock-step`
+- `tests/fixtures/contracts/generate_cli.json` — classified reasons, including AI schema additions
 - `tests/fixtures/contracts/generate_boundary_debug.json` — `0.1.0.0-cli`, `prot_increment` 0
-- `tests/fixtures/contracts/generator_manifest_cli.json` — floor at 1, history classification, `policy_hash`
+- `tests/fixtures/contracts/generator_manifest_cli.json` — floor at 0, history classification, `policy_hash`, AI schema inventory, surface
 - `tests/fixtures/contracts/lint_public_api_drift.json` and `lint_advisory_drift.json` — an addition is a feature increment
 
 These stay put:

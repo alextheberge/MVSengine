@@ -1,25 +1,29 @@
 {
   "$schema": "https://mvs.dev/schema/v3",
   "identity": {
-    "mvs": "0.1.1.0-cli",
+    "mvs": "0.1.0.0-cli",
     "arch": 0,
     "feat": 1,
-    "prot": 1,
+    "prot": 0,
     "fix": 0,
     "cont": "cli"
   },
   "compatibility": {
     "host_range": {
-      "min_prot": 1,
-      "max_prot": 1
+      "min_prot": 0,
+      "max_prot": 0
     },
     "extension_range": {
-      "min_prot": 1,
-      "max_prot": 1
+      "min_prot": 0,
+      "max_prot": 0
     },
     "legacy_shims": []
   },
-  "capabilities": {},
+  "capabilities": {
+    "auth_flow": true,
+    "offline_storage": true,
+    "rust_surface": true
+  },
   "ai_contract": {
     "tool_schema_version": 1,
     "tool_schema_hash": "9ffb59faa75eb3f155578818fd87365e042322f529de64bb35bb32e5798ab3f7",
@@ -34,9 +38,7 @@
     "runtime_constraints": {}
   },
   "evidence": {
-    "applied_policy": {},
     "feature_hash": "3a2eeb5e5415fa3675608e63ab9fa958958373ece992d6088c308011cc284ba1",
-    "policy_hash": "d3b30e10b2b02a6c5c826a2d0d5a44424b9d2954f0e7937d72662c4ab3e142f3",
     "protocol_hash": "1ba90c74a907ed7789d3af82c8130afa6f4d00f1d5b64d915931b02edaeee94d",
     "public_api_hash": "a09a5b032ee6d02fa8f40450d36f90b134bd8eea977009f5043458c83d32aa07",
     "feature_inventory": [
@@ -80,22 +82,114 @@
         "signature": "rust:struct HostAdapter",
         "symbol_id": "rust:struct HostAdapter"
       }
+    ],
+    "policy_hash": "8be91a4c473abe40f5d2e2608b434eee69edc0025678780d9129b3573e515992",
+    "applied_policy": {},
+    "ai_schema_inventory": [
+      {
+        "id": "property context",
+        "fingerprint": "00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+      },
+      {
+        "id": "property intent",
+        "fingerprint": "00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+      },
+      {
+        "id": "required intent",
+        "fingerprint": "3a4c15e51a0dff4a561a2966e5bd7d49b6914f42ff3cd950832b476ee6ac25f8"
+      }
+    ],
+    "surface": [
+      {
+        "kind": "ai_schema",
+        "id": "property context",
+        "fingerprint": "00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+      },
+      {
+        "kind": "ai_schema",
+        "id": "property intent",
+        "fingerprint": "00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+      },
+      {
+        "kind": "ai_schema",
+        "id": "required intent",
+        "fingerprint": "3a4c15e51a0dff4a561a2966e5bd7d49b6914f42ff3cd950832b476ee6ac25f8"
+      },
+      {
+        "kind": "feature",
+        "id": "auth_flow",
+        "fingerprint": "auth_flow"
+      },
+      {
+        "kind": "feature",
+        "id": "offline_storage",
+        "fingerprint": "offline_storage"
+      },
+      {
+        "kind": "feature",
+        "id": "rust_surface",
+        "fingerprint": "rust_surface"
+      },
+      {
+        "kind": "protocol",
+        "id": "auth-api-v1",
+        "fingerprint": "auth-api-v1"
+      },
+      {
+        "kind": "protocol",
+        "id": "rust_api",
+        "fingerprint": "rust_api"
+      },
+      {
+        "kind": "protocol",
+        "id": "token_handshake",
+        "fingerprint": "token_handshake"
+      },
+      {
+        "kind": "symbol",
+        "id": "rust:fn handshake(version: u32)",
+        "fingerprint": "rust:fn handshake(version: u32) -> bool"
+      },
+      {
+        "kind": "symbol",
+        "id": "rust:impl-fn HostAdapter::connect(&self, target: &str)",
+        "fingerprint": "rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool"
+      },
+      {
+        "kind": "symbol",
+        "id": "rust:struct HostAdapter",
+        "fingerprint": "rust:struct HostAdapter"
+      },
+      {
+        "kind": "symbol",
+        "id": "ts/js:const buildSession",
+        "fingerprint": "ts/js:const buildSession"
+      },
+      {
+        "kind": "symbol",
+        "id": "ts/js:function login(username: string, password: string)",
+        "fingerprint": "ts/js:function login(username: string, password: string): Promise<string>"
+      },
+      {
+        "kind": "symbol",
+        "id": "ts/js:interface Session",
+        "fingerprint": "ts/js:interface Session"
+      }
     ]
   },
   "history": [
     {
-      "mvs": "0.1.1.0-cli",
+      "mvs": "0.1.0.0-cli",
       "arch": 0,
       "feat": 1,
-      "prot": 1,
+      "prot": 0,
       "fix": 0,
       "cont": "cli",
       "reasons": [
         "Feature incremented due to @mvs-feature additions: auth_flow, offline_storage, rust_surface.",
         "Feature incremented due to @mvs-protocol additions: auth-api-v1, rust_api, token_handshake.",
         "Feature incremented due to public API additions: src/api.ts|ts/js:const buildSession, src/api.ts|ts/js:function login(username: string, password: string): Promise<string>, src/api.ts|ts/js:interface Session, src/lib.rs|rust:fn handshake(version: u32) -> bool, src/lib.rs|rust:impl-fn HostAdapter::connect(&self, target: &str) -> bool, src/lib.rs|rust:struct HostAdapter.",
-        "Protocol incremented due to AI tool schema hash drift (tool-calling contract changed).",
-        "Range strategy `lock-step` applied (host/extension ranges pinned to PROT 1)."
+        "Feature incremented due to AI schema additions: property context, property intent, required intent."
       ],
       "classification": {
         "features_added": [
@@ -138,6 +232,20 @@
             "file": "src/lib.rs",
             "signature": "rust:struct HostAdapter",
             "symbol_id": "rust:struct HostAdapter"
+          }
+        ],
+        "ai_schema_added": [
+          {
+            "id": "property context",
+            "fingerprint": "00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+          },
+          {
+            "id": "property intent",
+            "fingerprint": "00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+          },
+          {
+            "id": "required intent",
+            "fingerprint": "3a4c15e51a0dff4a561a2966e5bd7d49b6914f42ff3cd950832b476ee6ac25f8"
           }
         ]
       },

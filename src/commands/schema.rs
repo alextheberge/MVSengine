@@ -221,6 +221,12 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
           "items": { "type": "string" },
           "description": "Paths to crate roots within a Rust workspace (e.g. 'crates/foo/src/lib.rs').",
           "default": []
+        },
+        "data_contract_roots": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "SQL migration, JSON Schema, protobuf, or OpenAPI files or directories hashed as data contracts.",
+          "default": []
         }
       }
     },
@@ -257,6 +263,28 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
         "applied_policy": {
           "type": "object",
           "description": "Scan policy that produced this evidence."
+        },
+        "data_contract_hash": {
+          "type": "string",
+          "description": "Hash of the data-contract inventory from the last accepted generate."
+        },
+        "data_contract_inventory": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/dataContractSnapshot" },
+          "description": "Hashed data-contract documents from the declared roots.",
+          "default": []
+        },
+        "ai_schema_inventory": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/aiSchemaSnapshot" },
+          "description": "Named entries parsed from the AI tool schema.",
+          "default": []
+        },
+        "surface": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/surfaceEntry" },
+          "description": "One list projected from symbols, tags, data contracts, and the AI schema.",
+          "default": []
         }
       }
     },
@@ -310,6 +338,44 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
         "adapter": { "type": "string", "description": "Identifier of the adapter that bridges from_prot to to_prot." }
       }
     },
+    "dataContractSnapshot": {
+      "type": "object",
+      "required": ["path", "hash"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Project-relative data-contract path." },
+        "hash": { "type": "string", "description": "Content hash of the document." }
+      }
+    },
+    "aiSchemaSnapshot": {
+      "type": "object",
+      "required": ["id", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "description": "Named AI schema entry, such as 'property intent' or 'tool lookup'." },
+        "fingerprint": { "type": "string", "description": "Canonical hash of the entry body." }
+      }
+    },
+    "aiSchemaChange": {
+      "type": "object",
+      "required": ["id", "previous", "current"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "previous": { "$ref": "#/$defs/aiSchemaSnapshot" },
+        "current": { "$ref": "#/$defs/aiSchemaSnapshot" }
+      }
+    },
+    "surfaceEntry": {
+      "type": "object",
+      "required": ["kind", "id", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "description": "symbol, feature, protocol, data_contract, or ai_schema." },
+        "id": { "type": "string" },
+        "fingerprint": { "type": "string" }
+      }
+    },
     "publicApiSnapshot": {
       "type": "object",
       "required": ["file", "signature"],
@@ -341,6 +407,9 @@ pub const MVS_JSON_SCHEMA_V3: &str = r##"{
         "public_api_added": { "type": "array", "items": { "$ref": "#/$defs/publicApiSnapshot" } },
         "public_api_removed": { "type": "array", "items": { "$ref": "#/$defs/publicApiSnapshot" } },
         "public_api_changed": { "type": "array", "items": { "$ref": "#/$defs/publicApiChange" } },
+        "ai_schema_added": { "type": "array", "items": { "$ref": "#/$defs/aiSchemaSnapshot" } },
+        "ai_schema_removed": { "type": "array", "items": { "$ref": "#/$defs/aiSchemaSnapshot" } },
+        "ai_schema_changed": { "type": "array", "items": { "$ref": "#/$defs/aiSchemaChange" } },
         "rebaseline": { "type": "boolean" }
       }
     },
